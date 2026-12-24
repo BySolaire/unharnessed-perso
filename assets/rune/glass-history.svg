@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+<!-- Rune Icons Team 2026, Apache-2.0; glass/glass-history-2, adapted. See LICENSE-Rune. -->
+<g fill="none"><mask id="glass-history-2--mask0_123_31" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="3" y="2" width="19" height="20">
+<path d="M3.25 15.0833C4.52169 18.676 7.95303 21.25 11.9864 21.25C17.1026 21.25 21.25 17.1086 21.25 12C21.25 6.89137 17.1026 2.75 11.9864 2.75C8.14808 2.75 4.85497 5.08106 3.44947 8.40278" fill="black"/>
+</mask>
+<g mask="url(#glass-history-2--mask0_123_31)">
+<g filter="url(#glass-history-2--filter0_f_123_31)">
+<path d="M13 8V12.25L16.5 15.75" stroke="url(#glass-history-2--paint0_linear_123_31)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+<path d="M3.25 15.0833C4.52169 18.676 7.95303 21.25 11.9864 21.25C17.1026 21.25 21.25 17.1086 21.25 12C21.25 6.89137 17.1026 2.75 11.9864 2.75C8.14808 2.75 4.85497 5.08106 3.44947 8.40278" fill="url(#glass-history-2--paint1_linear_123_31)"/>
+<path d="M3.25 15.0833C4.52169 18.676 7.95303 21.25 11.9864 21.25C17.1026 21.25 21.25 17.1086 21.25 12C21.25 6.89137 17.1026 2.75 11.9864 2.75C8.14808 2.75 4.85497 5.08106 3.44947 8.40278" stroke="url(#glass-history-2--paint2_linear_123_31)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M2.75 4.75V8.75H6.75" stroke="url(#glass-history-2--paint3_linear_123_31)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12 7.75V12L15.5 15.5" stroke="url(#glass-history-2--paint4_linear_123_31)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<defs>
+<filter id="glass-history-2--filter0_f_123_31" x="11.75" y="6.75" width="6" height="10.25" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="0.25" result="effect1_foregroundBlur_123_31"/>
+</filter>
+<linearGradient id="glass-history-2--paint0_linear_123_31" x1="14.75" y1="8" x2="14.75" y2="15.75" gradientUnits="userSpaceOnUse">
+<stop stop-color="#C3EDFF"/>
+<stop offset="1" stop-color="#64CBF6"/>
+</linearGradient>
+<linearGradient id="glass-history-2--paint1_linear_123_31" x1="12.25" y1="2.75" x2="12.25" y2="21.25" gradientUnits="userSpaceOnUse">
+<stop stop-color="#5585A2" stop-opacity="0.6"/>
+<stop offset="1" stop-color="#264359" stop-opacity="0.6"/>
+</linearGradient>
+<linearGradient id="glass-history-2--paint2_linear_123_31" x1="12.25" y1="2.75" x2="12.25" y2="21.25" gradientUnits="userSpaceOnUse">
+<stop stop-color="#C3EDFF"/>
+<stop offset="1" stop-color="#64CBF6"/>
+</linearGradient>
+<linearGradient id="glass-history-2--paint3_linear_123_31" x1="4.75" y1="4.75" x2="4.75" y2="8.75" gradientUnits="userSpaceOnUse">
+<stop stop-color="#C3EDFF"/>
+<stop offset="1" stop-color="#64CBF6"/>
+</linearGradient>
+<linearGradient id="glass-history-2--paint4_linear_123_31" x1="13.75" y1="7.75" x2="13.75" y2="15.5" gradientUnits="userSpaceOnUse">
+<stop stop-color="#C3EDFF"/>
+<stop offset="1" stop-color="#64CBF6"/>
+</linearGradient>
+</defs></g></svg>
