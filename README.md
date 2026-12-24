@@ -10,14 +10,14 @@ Application macOS native (Rust et GPUI) pour l’agent [Unharnessed](https://git
 
 ## Installation
 
-1. Ouvre le DMG et glisse l’app dans **Applications**.
+1. Ouvre le ZIP et glisse l’app dans **Applications**.
 2. Essaie de l’ouvrir. macOS la bloque, car elle n’est pas notariée par Apple.
 3. Va dans **Réglages Système → Confidentialité et sécurité**, puis clique sur **Ouvrir quand même**.
-4. Ouvre un dossier de projet avec **⌘O**. Si le CLI n’est pas détecté, clique sur **Configurer le CLI**.
+4. Ouvre un dossier de projet avec **⌘O**, ou écris sans projet avec **Nouveau fil**. Si le CLI n’est pas détecté, clique sur **Configurer le CLI**.
 
 ## À savoir
 
-- Le CLI exécute ses commandes sans demander d’autorisation, avec tes droits. Ouvre uniquement des projets de confiance.
+- Le CLI exécute ses commandes sans demander d’autorisation, avec tes droits. Ouvre uniquement des projets de confiance. Tu peux limiter ce qu’un agent modifie à côté du réglage d’effort : **Lecture seule** ou **Projet**.
 - L’app utilise les sessions et réglages habituels du CLI. N’ouvre pas la même session ailleurs en même temps.
 - Les brouillons sont enregistrés en clair sur ton Mac.
 
