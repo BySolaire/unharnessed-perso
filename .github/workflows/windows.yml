@@ -36,8 +36,10 @@ jobs:
           git config --global core.autocrlf false
           cargo test --locked --target x86_64-pc-windows-msvc
       - name: ZIP
+        if: ${{ !cancelled() }}
         run: ./bundle.ps1
       - name: Start the app
+        if: ${{ !cancelled() }}
         run: |
           $zip = Get-ChildItem dist -Recurse -Filter *.zip | Select-Object -First 1
           Expand-Archive $zip.FullName -DestinationPath essai

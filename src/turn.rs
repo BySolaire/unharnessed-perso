@@ -33,7 +33,6 @@ pub(crate) fn repository(root: &Path) -> Result<Vec<u8>, String> {
 }
 pub fn capture(root: &Path) -> Snapshot {
     let mut snap = Snapshot::default();
-    let start = Instant::now();
     let mut size = 0;
     let Ok(id) = repository(root) else {
         return snap;
@@ -52,8 +51,12 @@ pub fn capture(root: &Path) -> Snapshot {
         return snap;
     };
     snap.identity = Some(id);
+    // Only the files count: starting Git alone can take that long on Windows,
+    // where antivirus software also slows every read.
+    let start = Instant::now();
+    let limit = Duration::from_millis(if sys::WINDOWS { 900 } else { 300 });
     for name in list.split(|b| *b == 0).filter(|b| !b.is_empty()) {
-        if snap.files.len() >= MAX_FILES || start.elapsed() > Duration::from_millis(300) {
+        if snap.files.len() >= MAX_FILES || start.elapsed() > limit {
             snap.partial = true;
             snap.truncated = true;
             break;
