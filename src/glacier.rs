@@ -1,30 +1,20 @@
-//! Glacier — native view, no browser or network resources. The tour never launches
-//! a session. Only an explicit final Open action may hand a path to Desk::add.
+//! Glacier — the first launch: an account, a folder, then the first message. Nothing
+//! opens a session or a browser before a click that says so.
 use super::*;
 use gpui::StyledImage;
+use preferences::accounts;
 use std::time::Instant;
-const STEPS: [&str; 6] = [
-    "BIENVENUE",
-    "INSTALLATION",
-    "MODÈLE",
-    "PROJET",
-    "REVUE",
-    "PRÊT",
-];
-const FAMILIES: [(&str, &str); 4] = [
-    ("GPT", "OpenAI"),
-    ("Claude", "Anthropic"),
-    ("Gemini", "Google"),
-    ("DeepSeek", "DeepSeek"),
-];
+const STEPS: [&str; 4] = ["BIENVENUE", "COMPTE", "PROJET", "PRÊT"];
+const ACCOUNT: usize = 1;
+const LAST: usize = STEPS.len() - 1;
 const MINT: u32 = 0x9fe5c3;
 #[derive(Default)]
 pub struct Tour {
     page: usize,
-    model: Option<usize>,
     folder: Option<PathBuf>,
-    review: Option<bool>,
     note: Option<String>,
+    /// Opened later, from a thread that lacks an account.
+    account_only: bool,
 }
 fn marker() -> Option<PathBuf> {
     workspace::directory().map(|d| d.join("glacier-v2.seen"))
@@ -342,8 +332,8 @@ impl Desk {
         if self.choosing {
             return;
         }
-        if let Some(t) = self.tour.as_mut() {
-            t.page = i.min(5);
+        if let Some(t) = self.tour.as_mut().filter(|t| !t.account_only) {
+            t.page = i.min(LAST);
             t.note = None;
             cx.notify()
         }
@@ -383,36 +373,131 @@ impl Desk {
             return;
         }
         let Some(t) = self.tour.as_ref() else { return };
-        if t.page < 5 {
+        if t.account_only {
+            self.leave_tour(w, cx);
+            return;
+        }
+        if t.page < LAST {
             self.tour_step(t.page + 1, cx);
             return;
         }
         let folder = t.folder.clone();
-        let family = t.model.map(|i| FAMILIES[i].0);
         if let Some(path) = folder {
             if !path.is_dir() {
                 let t = self.tour.as_mut().unwrap();
-                t.note = Some("Dossier introuvable. Choisis un autre dossier à l’étape 04.".into());
+                t.note = Some("Dossier introuvable. Choisis un autre dossier à l’étape 03.".into());
                 cx.notify();
                 return;
             }
             self.cli = setup::binary();
             if self.cli.is_none() {
-                self.tour_step(1, cx);
+                self.tour_step(ACCOUNT, cx);
                 return;
             }
             self.leave_tour(w, cx);
             self.add(path, w, cx);
-            self.chats[self.index].suggested = family;
         } else {
-            self.leave_tour(w, cx)
+            // Ready to write at once, not in front of another choice.
+            self.leave_tour(w, cx);
+            if self.cli.is_some() && self.index == usize::MAX {
+                self.discuss(w, cx)
+            }
         }
+    }
+    /// The page of the accounts alone, when a thread cannot answer without one.
+    pub fn show_accounts(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.show_tour(w, cx);
+        if let Some(t) = self.tour.as_mut() {
+            t.page = ACCOUNT;
+            t.account_only = true;
+        }
+        accounts::check();
+        cx.notify()
+    }
+    fn accounts_view(&self, wide: f32, cx: &mut Context<Self>) -> Div {
+        let known = accounts::list();
+        let offered = accounts::USUAL.into_iter().filter(|(id, ..)| {
+            let there = |l: &Vec<accounts::Account>| l.iter().any(|a| a.id == *id && a.browser);
+            known.as_ref().is_none_or(there)
+        });
+        let on = |id: &str| {
+            let known = known.iter().flatten();
+            known.into_iter().any(|a| a.id == id && a.connected)
+        };
+        let half = px((wide - 10.) / 2.);
+        let card = |id: &'static str, mark: AnyElement, name: &'static str, about: SharedString| {
+            row()
+                .id(id)
+                .w(half)
+                .h(px(62.))
+                .px(px(14.))
+                .gap(px(12.))
+                .rounded(px(13.))
+                .border_1()
+                .border_color(rgb(EDGE))
+                .bg(rgb(PANEL))
+                .cursor_pointer()
+                .hover(|d| d.bg(rgb(SELECT)))
+                .child(mark)
+                .child(text_pair(name, about))
+        };
+        let cards = offered.map(|(id, name, about)| {
+            let done = on(id);
+            card(
+                id,
+                icons::provider(id, false).small(24.).into_any_element(),
+                name,
+                if done { "Connecté" } else { about }.into(),
+            )
+            .when(done, |d| {
+                d.border_color(rgb(0x3f6b5b))
+                    .child(ui::glyph("check", 16., MINT))
+            })
+            .when(!done, |d| d.child(ui::glyph("right", 14., DIM)))
+            .on_click(cx.listener(move |s, _, w, cx| s.connect_account(id, name, w, cx)))
+        });
+        // Accounts that are not among the usual ones still count.
+        let others = known.iter().flatten().filter(|a| {
+            a.connected
+                && !accounts::USUAL
+                    .iter()
+                    .any(|(id, ..)| *id == a.id && a.browser)
+        });
+        let others = others.count();
+        let more = card(
+            "other-accounts",
+            ui::glyph("key7", 22., ICE).into_any_element(),
+            "Clé API ou autre",
+            match others {
+                0 => "OpenRouter, Mistral, modèle local…".into(),
+                1 => "1 autre accès connecté".into(),
+                n => format!("{n} autres accès connectés").into(),
+            },
+        )
+        .child(ui::glyph("right", 14., DIM))
+        .on_click(cx.listener(|s, _, w, cx| s.tour_providers(w, cx)));
+        col()
+            .w(px(wide))
+            .gap(px(12.))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(10.))
+                    .children(cards)
+                    .child(more),
+            )
+            .child(
+                label("La connexion se fait sur le site du fournisseur. Tes accès restent sur cet ordinateur.")
+                    .line_height(px(18.)),
+            )
     }
     fn tour_body(&self, t: &Tour, room: f32, cx: &mut Context<Self>) -> Div {
         let wide = room.min(660.);
         let cli = self.cli.is_some();
         let content = match t.page {
-            1 => panel()
+            ACCOUNT if cli => self.accounts_view(wide, cx),
+            ACCOUNT => panel()
                 .w(px(wide))
                 .p_4()
                 .gap_3()
@@ -465,77 +550,7 @@ impl Desk {
                 .when_some(self.setup_note.clone(), |d, n| {
                     d.child(label(n).text_color(rgb(ICE)))
                 }),
-            2 => col()
-                .gap_4()
-                .w(px(room.min(860.)))
-                .child(row().gap_3().children(FAMILIES.iter().enumerate().map(
-                    |(i, &(title, host))| {
-                        let selected = t.model == Some(i);
-                        let item = panel()
-                            .h(px(143.))
-                            .p_4()
-                            .gap_1()
-                            .when(selected, |d| d.border_color(rgb(ICE)).bg(rgb(SELECT)))
-                            .child(
-                                row()
-                                    .justify_between()
-                                    .child(
-                                        icons::model(&serde_json::Value::String(title.into()))
-                                            .small(28.),
-                                    )
-                                    .child(
-                                        div()
-                                            .rounded_full()
-                                            .size(px(16.))
-                                            .border_1()
-                                            .border_color(rgb(if selected {
-                                                ICE
-                                            } else {
-                                                0x48515a
-                                            }))
-                                            .p(px(3.))
-                                            .when(selected, |d| {
-                                                d.child(
-                                                    div().rounded_full().size_full().bg(rgb(ICE)),
-                                                )
-                                            }),
-                                    ),
-                            )
-                            .child(div().flex_1())
-                            .child(div().text_size(px(19.)).child(title))
-                            .child(label(host));
-                        div()
-                            .id(("family", i))
-                            .flex_1()
-                            .cursor_pointer()
-                            .rounded_xl()
-                            .hover(|d| d.opacity(0.82))
-                            .child(motion::appear(
-                                item,
-                                ("family-in", i),
-                                200 + i as u64 * 70,
-                                10.,
-                            ))
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                if let Some(t) = s.tour.as_mut() {
-                                    t.model = (!selected).then_some(i);
-                                    cx.notify()
-                                }
-                            }))
-                    },
-                )))
-                .child(
-                    row()
-                        .gap_2()
-                        .child(label("Facultatif · aucun changement dans le CLI.").flex_1())
-                        .when(cli, |d| {
-                            d.child(
-                                icon_btn("Configurer les fournisseurs", "accounts", ICE)
-                                    .on_click(cx.listener(|s, _, w, cx| s.tour_providers(w, cx))),
-                            )
-                        }),
-                ),
-            3 => {
+            2 => {
                 let mut list = col().w(px(wide)).gap_2().child(
                     row()
                         .gap_3()
@@ -601,104 +616,6 @@ impl Desk {
                     "Le dossier ne sera ouvert qu’après ton accord à la dernière étape.",
                 ))
             }
-            4 => {
-                row()
-                    .gap_4()
-                    .w(px(room.min(860.)))
-                    .child(
-                        panel()
-                            .flex_1()
-                            .gap_3()
-                            .p_4()
-                            .child(eyebrow("EXEMPLE FICTIF"))
-                            .child(div().text_size(px(18.)).child("Corriger le total"))
-                            .child(
-                                row()
-                                    .gap_2()
-                                    .child(ui::glyph("branch6", 16., ICE))
-                                    .child(label("fix/total  ·  1 fichier")),
-                            ),
-                    )
-                    .child(motion::appear(
-                        panel()
-                            .w(px((room * 0.55).clamp(352., 484.)))
-                            .child(
-                                row()
-                                    .p_3()
-                                    .gap_2()
-                                    .child(ui::glyph("code6", 17., ICE))
-                                    .child(label("src/billing.py").text_color(rgb(TEXT)))
-                                    .child(div().flex_1())
-                                    .when(t.review.is_none(), |d| {
-                                        d.child(label("+1").text_color(rgb(MINT)))
-                                            .child(label("−1").text_color(rgb(0xffabab)))
-                                    }),
-                            )
-                            .child(
-                                col()
-                                    .bg(rgb(NIGHT))
-                                    .py_2()
-                                    .h(px(94.))
-                                    .child(code("  def total(items):").text_color(rgb(DIM)))
-                                    .when(t.review.is_none(), |d| {
-                                        d.child(
-                                            code("−     return sum(items) + 1")
-                                                .bg(rgb(0x302024))
-                                                .text_color(rgb(0xffabab)),
-                                        )
-                                        .child(
-                                            code("+     return sum(items)")
-                                                .bg(rgb(0x142a24))
-                                                .text_color(rgb(MINT)),
-                                        )
-                                    })
-                                    .when_some(t.review, |d, yes| {
-                                        d.child(code(if yes {
-                                            "      return sum(items)"
-                                        } else {
-                                            "      return sum(items) + 1"
-                                        }))
-                                    }),
-                            )
-                            .child(
-                                row()
-                                    .p_3()
-                                    .gap_2()
-                                    .child(
-                                        label(match t.review {
-                                            None => "1 bloc",
-                                            Some(true) => "Bloc conservé",
-                                            Some(false) => "Bloc rejeté",
-                                        })
-                                        .flex_1(),
-                                    )
-                                    .children(
-                                        [Some(false), Some(true), None]
-                                            .into_iter()
-                                            .filter(|v| v.is_none() == t.review.is_some())
-                                            .map(|v| {
-                                                pill(
-                                                    match v {
-                                                        Some(true) => "Conserver",
-                                                        Some(false) => "Rejeter",
-                                                        None => "Annuler",
-                                                    },
-                                                    v == Some(true),
-                                                )
-                                                .on_click(cx.listener(move |s, _, _, cx| {
-                                                    if let Some(t) = s.tour.as_mut() {
-                                                        t.review = v;
-                                                        cx.notify()
-                                                    }
-                                                }))
-                                            }),
-                                    ),
-                            ),
-                        "diff-arrives",
-                        420,
-                        13.,
-                    ))
-            }
             _ => div(),
         };
         col()
@@ -712,7 +629,7 @@ impl Desk {
     pub fn tour_view(&self, w: &Window, cx: &mut Context<Self>) -> Div {
         let t = self.tour.as_ref().unwrap();
         let i = t.page;
-        let hero = i == 0 || i == 5;
+        let hero = i == 0 || i == LAST;
         let cli = self.cli.is_some();
         let width = f32::from(w.viewport_size().width);
         let height = f32::from(w.viewport_size().height);
@@ -720,7 +637,7 @@ impl Desk {
         let frame = (width * if width < 1050. { 0.91 } else { 0.82 }).min(1190.);
         let pad = (width * 0.042).min(72.);
         let room = frame - pad * 2. - 2.;
-        let summary = i == 5;
+        let summary = i == LAST;
         let scale = if hero {
             (width * 0.047).clamp(39., 74.).min(height * 0.076)
         } else {
@@ -737,37 +654,44 @@ impl Desk {
                 },
                 "Découvrir",
             ),
-            1 => (
+            ACCOUNT if cli => {
+                let done = !accounts::missing() && accounts::list().is_some();
+                (
+                    if done {
+                        "C’est bon."
+                    } else {
+                        "Une seule étape."
+                    },
+                    if done {
+                        "Ton compte est connecté."
+                    } else {
+                        "Connecte ton compte."
+                    },
+                    "Tout le reste est déjà installé. Utilise l’abonnement ou la clé que tu as déjà.",
+                    if t.account_only {
+                        "Revenir au fil"
+                    } else if done {
+                        "Continuer"
+                    } else {
+                        "Plus tard"
+                    },
+                )
+            }
+            ACCOUNT => (
                 if sys::WINDOWS {
                     "Sur ton PC."
                 } else {
                     "Sur ton Mac."
                 },
-                if cli {
-                    "Le CLI est détecté."
-                } else {
-                    "Installe le CLI."
-                },
+                "Installe le CLI.",
                 "Le CLI relie ton espace de travail aux modèles et gère tes identifiants.",
                 "Continuer",
             ),
             2 => (
-                "À toi de choisir.",
-                "Quel modèle pour commencer ?",
-                "Choisis une famille. Tu confirmeras le modèle dans le projet selon les options du CLI.",
-                "Continuer",
-            ),
-            3 => (
                 "Ton espace de travail.",
                 "Par où commencer ?",
                 "Choisis un dossier de confiance. L’agent pourra exécuter des commandes et modifier ses fichiers.",
                 "Continuer",
-            ),
-            4 => (
-                "Une modification à la fois.",
-                "À toi de décider.",
-                "Essaie de conserver ou de rejeter la correction. Aucun fichier ne sera modifié.",
-                "Terminer",
             ),
             _ => (
                 if t.folder.is_some() {
@@ -778,15 +702,15 @@ impl Desk {
                 if t.folder.is_some() {
                     "Place au code."
                 } else {
-                    "Fin de la visite."
+                    "Tout est prêt."
                 },
                 if t.folder.is_some() {
-                    "Ouvrir ce dossier lancera une nouvelle session de l’agent."
+                    "Écris ta première demande : l’agent travaillera dans ce dossier."
                 } else {
-                    "Tu pourras choisir un dossier à tout moment avec ⌘ O."
+                    "Écris ta première demande. Tu pourras ouvrir un dossier à tout moment avec ⌘ O."
                 },
                 if t.folder.is_none() {
-                    "Revenir à l’espace"
+                    "Commencer"
                 } else if cli {
                     "Ouvrir le projet"
                 } else {
@@ -810,7 +734,7 @@ impl Desk {
         let tools = row()
             .flex_shrink_0()
             .gap_2()
-            .when(i > 0, |d| {
+            .when(i > 0 && !t.account_only, |d| {
                 d.child(
                     pill("Retour", false)
                         .on_click(cx.listener(move |s, _, _, cx| s.tour_step(i - 1, cx))),
@@ -859,15 +783,14 @@ impl Desk {
             let card = panel().w(px((room * 0.32).min(314.))).children(
                 [
                     (
-                        "CLI",
-                        if cli { "Détecté" } else { "À installer" }.to_string(),
-                    ),
-                    (
-                        "Famille",
-                        t.model
-                            .map(|j| FAMILIES[j].0)
-                            .unwrap_or("Par défaut")
-                            .to_string(),
+                        "Compte",
+                        match accounts::list() {
+                            _ if !cli => "CLI à installer",
+                            Some(_) if accounts::missing() => "À connecter",
+                            Some(_) => "Connecté",
+                            None => "Vérification…",
+                        }
+                        .to_string(),
                     ),
                     (
                         "Projet",
@@ -875,6 +798,15 @@ impl Desk {
                             .as_ref()
                             .map(|p| name(p))
                             .unwrap_or_else(|| "Plus tard".into()),
+                    ),
+                    (
+                        "Python",
+                        match engine::state() {
+                            engine::State::Building => "En préparation",
+                            engine::State::Failed(_) => "À réessayer",
+                            _ => "Prêt",
+                        }
+                        .to_string(),
                     ),
                 ]
                 .into_iter()
@@ -910,13 +842,22 @@ impl Desk {
             .border_t_1()
             .border_color(rgba(0xffffff15))
             .justify_between()
-            .child(
-                label(concat!("GLACIER   /   ", env!("CARGO_PKG_VERSION")))
-                    .font_family(sys::MONO)
-                    .text_size(px(11.))
-                    .w(px(150.)),
-            )
-            .child(row().gap_1().children((0..6).map(|j| {
+            .child(match engine::notice() {
+                Some((text, failed)) => row()
+                    .min_w(px(150.))
+                    .gap_2()
+                    .when(!failed, |d| d.child(ui::orb()))
+                    .child(label(text))
+                    .when(failed, |d| {
+                        d.child(btn("Réessayer").on_click(|_, _, _| engine::prepare()))
+                    }),
+                None => row().w(px(150.)).child(
+                    label(concat!("GLACIER   /   ", env!("CARGO_PKG_VERSION")))
+                        .font_family(sys::MONO)
+                        .text_size(px(11.)),
+                ),
+            })
+            .child(row().gap_1().children((0..STEPS.len()).map(|j| {
                 row()
                     .id(("step", j))
                     .w(px(37.))
@@ -982,9 +923,9 @@ impl Desk {
                     .child(ui::brand(20.))
                     .child(label("Perso"))
                     .child(chrome::drag_area())
-                    .child(label(format!("0{} / 06", i + 1)).font_family(sys::MONO))
+                    .child(label(format!("0{} / 0{}", i + 1, STEPS.len())).font_family(sys::MONO))
                     .child(
-                        btn(if summary {
+                        btn(if summary || t.account_only {
                             "Fermer"
                         } else {
                             "Passer l’introduction"

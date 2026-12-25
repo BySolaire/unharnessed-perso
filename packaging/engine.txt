@@ -1,0 +1,6 @@
+# Ce que l'app embarque pour n'avoir rien d'autre à installer. Une ligne par
+# archive officielle : système, dossier, SHA-256, adresse.
+macos-arm64 cli 2e55030728541bc0a471053971cd788b79f7a3142ad595e2922f7b9530925c2c https://github.com/unharnessed-agent/Unharnessed/releases/download/vscode-v0.0.11/unharnessed-darwin-arm64.tar.gz
+macos-arm64 uv 9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1 https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz
+windows-x64 cli d0a620e77723d7eb81b59695a7abc866f0e8362dc5c0b6bb3329122c6ded26ea https://github.com/unharnessed-agent/Unharnessed/releases/download/vscode-v0.0.11/unharnessed-win32-x64.tar.gz
+windows-x64 uv 4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip

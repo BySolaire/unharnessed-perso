@@ -97,6 +97,7 @@ pub fn search_path() -> std::ffi::OsString {
         .into_iter()
         .chain(std::env::split_paths(shell))
         .chain(std::env::split_paths(&own))
+        .chain(crate::engine::tools())
         .filter(|p| !p.as_os_str().is_empty() && seen.insert(p.clone()));
     // Only a folder with a separator in its name cannot be joined.
     std::env::join_paths(paths).unwrap_or(own)

@@ -25,9 +25,23 @@ pub fn binary() -> Option<PathBuf> {
     }) && let Ok(raw) = std::fs::read(p)
         && let Ok(bin) = serde_json::from_slice::<PathBuf>(&raw)
     {
-        return executable(&bin).then_some(bin);
+        if executable(&bin) {
+            return Some(bin);
+        }
+        // Never another CLI of this computer than the one that was chosen.
+        return engine::cli();
     }
-    find(sys::CLI)
+    engine::cli().or_else(|| find(sys::CLI))
+}
+/// Whether the user chose a CLI instead of the one of the app.
+pub fn chosen() -> bool {
+    engine::cli().is_some() && !engine::used()
+}
+fn forget() -> std::io::Result<()> {
+    match config().map(std::fs::remove_file) {
+        Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
 }
 /// Usual install folders, then PATH. A Finder launch has a very short PATH.
 pub fn find(name: &str) -> Option<PathBuf> {
@@ -58,6 +72,18 @@ fn remember(p: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 impl Desk {
+    /// Back to the CLI of the app, or look for one again when it has none.
+    pub fn detect_cli(&mut self, cx: &mut Context<Self>) {
+        self.setup_note = None;
+        if chosen()
+            && let Err(e) = forget()
+        {
+            self.setup_note = Some(format!("Choix non modifié · {e}"));
+        }
+        self.cli = binary();
+        engine::prepare();
+        cx.notify()
+    }
     pub fn select_cli(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.choosing {
             return;
@@ -86,10 +112,11 @@ impl Desk {
         let mut panel=ui::popover().w(px(554.)).p_5().gap_3()
             .child(row().gap_2().child(ui::brand(23.)).child(div().flex_1()).child(label(concat!("Perso · ",env!("CARGO_PKG_VERSION")))).child(ui::action("close","Fermer").on_click(cx.listener(|s,_,w,cx|s.close_overlay(w,cx)))))
             .child(div().text_size(px(23.)).child("Préparer ton espace de travail"))
-            .child(label("01   ·   CLI UNHARNESSED").text_color(rgb(ICE)))
-            .child(label(cli.as_ref().map(|p|p.display().to_string()).unwrap_or_else(||"CLI non détecté · installe-le puis sélectionne l’exécutable.".into())).truncate())
-            .child(row().gap_1().child(icon_btn("Choisir le CLI…","term",ICE).on_click(cx.listener(|s,_,w,cx|s.select_cli(w,cx)))).child(btn("Détecter").on_click(cx.listener(|s,_,_,cx|{s.cli=binary();s.setup_note=None;cx.notify()}))).child(btn("Site officiel ↗").on_click(|_,_,cx|cx.open_url("https://unharnessed.dev/fr"))))
+            .child(label(if engine::used(){"01   ·   MOTEUR INCLUS"}else{"01   ·   CLI UNHARNESSED"}).text_color(rgb(ICE)))
+            .child(label(if engine::used(){"Fourni et mis à jour avec l’app.".into()}else{cli.as_ref().map(|p|p.display().to_string()).unwrap_or_else(||"CLI non détecté · installe-le puis sélectionne l’exécutable.".into())}).truncate())
+            .child(row().gap_1().child(icon_btn("Choisir le CLI…","term",ICE).on_click(cx.listener(|s,_,w,cx|s.select_cli(w,cx)))).child(btn(if chosen(){"Utiliser celui de l’app"}else{"Détecter"}).on_click(cx.listener(|s,_,_,cx|s.detect_cli(cx)))).when(!engine::used(),|d|d.child(btn("Site officiel ↗").on_click(|_,_,cx|cx.open_url("https://unharnessed.dev/fr")))))
             .when_some(self.setup_note.clone(),|d,t|d.child(label(t).text_color(rgb(ICE))))
+            .when_some(engine::notice(),|d,(text,failed)|d.child(row().gap_2().child(label(text).flex_1().text_color(rgb(if failed{look::DANGER}else{ICE}))).when(failed,|d|d.child(btn("Réessayer").on_click(|_,_,_|engine::prepare())))))
             .child(label("02   ·   FOURNISSEURS").text_color(rgb(ICE)))
             .child(row().child(label("Les identifiants sont gérés par le CLI.").flex_1()).when(cli.is_some(),|d|d.child(icon_btn("Réglages","adjust",ICE).on_click(cx.listener(|s,_,w,cx|s.toggle_settings(w,cx))))))
             .child(label("03   ·   PROJET DE CONFIANCE").text_color(rgb(ICE)))

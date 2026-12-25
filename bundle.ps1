@@ -1,5 +1,5 @@
-﻿# Compile l'app et prépare le ZIP pour Windows dans dist\<version>\.
-# Il faut Rust, les outils C++ de Visual Studio et le SDK Windows.
+﻿# Compile l'app et prépare l'installateur et le ZIP pour Windows dans dist\<version>\.
+# Il faut Rust, les outils C++ de Visual Studio, le SDK Windows et Inno Setup 6.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $target = 'x86_64-pc-windows-msvc'
@@ -25,9 +25,43 @@ if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'Licences') | Out-Null
 Copy-Item "target\$target\release\atelier-perso.exe" (Join-Path $app 'Unharnessed Perso.exe')
 Copy-Item LICENSE, LICENSE-GPUI, assets\LICENSE-*, assets\OFL.txt (Join-Path $app 'Licences')
+
+# Le CLI et uv, pour n'avoir rien d'autre à installer. Seules les archives qui
+# correspondent à packaging\engine.txt sont utilisées.
+$keep = 'target\engine'
+New-Item -ItemType Directory -Force -Path $keep | Out-Null
+$ProgressPreference = 'SilentlyContinue'
+foreach ($line in Select-String -Path packaging\engine.txt -Pattern '^windows-x64 ') {
+  $null, $part, $expected, $url = $line.Line -split ' '
+  $file = Join-Path $keep "$expected-$($url.Split('/')[-1])"
+  if (-not (Test-Path $file)) { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $file }
+  if ((Get-FileHash -Algorithm SHA256 $file).Hash -ne $expected) {
+    Remove-Item $file
+    throw "Empreinte inattendue : $url"
+  }
+  $dest = Join-Path $app "engine\$part"
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  $strip = if ($part -eq 'cli') { 1 } else { 0 }
+  & "$env:SystemRoot\System32\tar.exe" -xf $file -C $dest --strip-components $strip
+  if ($LASTEXITCODE -ne 0) { throw "Archive illisible : $file" }
+}
+Remove-Item (Join-Path $app 'engine\uv\uvx.exe'), (Join-Path $app 'engine\uv\uvw.exe')
+Copy-Item assets\LICENSE-uv (Join-Path $app 'engine\uv\LICENSE')
+& (Join-Path $app 'engine\cli\unharnessed.exe') --version
+if ($LASTEXITCODE -ne 0) { throw 'Le CLI embarqué ne démarre pas' }
+
+$iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
+  Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) { throw 'Inno Setup 6 introuvable : https://jrsoftware.org/isdl.php' }
+$root = (Get-Location).Path
+& $iscc /Qp "/DAppVersion=$version" "/DSource=$(Join-Path $root $app)" "/DOutput=$(Join-Path $root $out)" "/DName=$name-setup" "/DIcon=$root\packaging\windows\app.ico" packaging\windows\setup.iss
+if ($LASTEXITCODE -ne 0) { throw "L'installateur n'a pas pu être créé" }
+
 $zip = Join-Path $out "$name.zip"
 Compress-Archive -Path $app -DestinationPath $zip -Force
-$hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText((Join-Path (Get-Location) "$zip.sha256"), "$hash  $name.zip`n")
+foreach ($file in "$name-setup.exe", "$name.zip") {
+  $hash = (Get-FileHash -Algorithm SHA256 (Join-Path $out $file)).Hash.ToLowerInvariant()
+  [IO.File]::WriteAllText((Join-Path $root "$out\$file.sha256"), "$hash  $file`n")
+}
 Remove-Item $work -Recurse -Force
-Write-Host "$zip"
+Get-ChildItem $out | ForEach-Object { Write-Host "$($_.Name)  $([math]::Round($_.Length / 1MB, 1)) Mo" }

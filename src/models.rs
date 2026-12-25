@@ -296,7 +296,7 @@ impl Panel {
     }
 }
 impl Chat {
-    fn value(&self, key: &str) -> &str {
+    pub fn value(&self, key: &str) -> &str {
         option(&self.config, key)
             .and_then(|o| o["currentValue"].as_str())
             .unwrap_or_default()
@@ -529,6 +529,30 @@ impl Desk {
                     d.cursor_pointer().hover(|d| d.bg(rgba(0xffffff0f)))
                 })
         };
+        if preferences::accounts::missing()
+            && preferences::accounts::usable(c.value("model")) == Some(false)
+        {
+            // A model that nobody can use is not worth showing.
+            return row().flex_shrink_0().child(
+                row()
+                    .id("composer-connect")
+                    .h(px(25.))
+                    .px(px(8.))
+                    .gap(px(6.))
+                    .rounded(px(7.))
+                    .cursor_pointer()
+                    .bg(rgba(0x86defc1c))
+                    .hover(|d| d.bg(rgba(0x86defc30)))
+                    .child(ui::glyph("accounts", 14., ICE))
+                    .child(
+                        label("Connecter un compte")
+                            .text_size(px(12.5))
+                            .text_color(rgb(ICE))
+                            .whitespace_nowrap(),
+                    )
+                    .on_click(cx.listener(|s, _, w, cx| s.show_accounts(w, cx))),
+            );
+        }
         let effort_open = self.models.as_ref().is_some_and(|p| p.efforts);
         let button = row()
             .gap(px(4.))

@@ -1,5 +1,5 @@
-# Tests, compile and start the app on a real Windows. Publishes nothing: the ZIP
-# is an artifact of the run.
+# Tests, installer and first launch on a clean Windows. Publishes nothing: the
+# files are artifacts of the run.
 name: Windows
 on:
   workflow_dispatch:
@@ -35,28 +35,27 @@ jobs:
         run: |
           git config --global core.autocrlf false
           cargo test --locked --target x86_64-pc-windows-msvc
-      # The commands of the README, then the tests that need the real CLI.
-      - name: CLI
+      - name: Installer
         if: ${{ !cancelled() }}
         run: |
-          irm https://astral.sh/uv/install.ps1 | iex
-          irm https://unharnessed.dev/install.ps1 | iex
-          & "$env:LOCALAPPDATA\unharnessed\current\unharnessed.exe" --version
-      - name: Tests with the CLI
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: cargo test --locked --target x86_64-pc-windows-msvc -- --ignored --nocapture --test-threads 1 handshake replay settings_can
-      - name: ZIP
-        if: ${{ !cancelled() }}
-        run: ./bundle.ps1
-      - name: Start the app
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+          ./bundle.ps1
+      - name: First launch
         if: ${{ !cancelled() }}
         run: ./scripts/essai-windows.ps1
+      - name: Tests with the CLI
+        if: ${{ !cancelled() }}
+        run: |
+          New-Item -ItemType Directory target/cli | Out-Null
+          tar -xf (Get-ChildItem target/engine -Filter *unharnessed*).FullName -C target/cli --strip-components 1
+          $env:UNHARNESSED_BIN = (Resolve-Path target/cli/unharnessed.exe).Path
+          cargo test --locked --target x86_64-pc-windows-msvc -- --ignored --test-threads 1 handshake replay settings_can
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Unharnessed-Perso-windows-x64
           path: |
+            dist/**/*.exe
             dist/**/*.zip
             dist/**/*.sha256
             essai/*.png

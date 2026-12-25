@@ -1,0 +1,43 @@
+# The DMG, made and tried on a clean Mac. Publishes nothing.
+name: macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-${{ hashFiles('Cargo.lock') }}
+      - name: Tests
+        run: cargo test --locked
+      - name: DMG
+        if: ${{ !cancelled() }}
+        run: bash bundle.sh
+      - name: First launch
+        if: ${{ !cancelled() }}
+        run: bash scripts/essai-macos.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Unharnessed-Perso-macos-arm64
+          path: |
+            dist/**/*.zip
+            dist/**/*.dmg
+            dist/**/*.sha256
+            essai/*.png

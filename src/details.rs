@@ -160,8 +160,14 @@ impl Desk {
                         .on_click(cx.listener(|s, _, w, cx| s.show_review(w, cx))),
                 );
         } else {
-            card =
-                card.child(entry("card-plain", "files6", false).child(pill::soft("Hors dépôt Git")))
+            card = card.child(if sys::has_git() {
+                entry("card-plain", "files6", false).child(pill::soft("Hors dépôt Git"))
+            } else {
+                entry("card-git", "branch6", true)
+                    .child(div().flex_1().child("Installer Git"))
+                    .child(pill::soft("pour la revue"))
+                    .on_click(|_, _, cx| sys::get_git(cx))
+            })
         }
         if let Some(n) = c
             .review

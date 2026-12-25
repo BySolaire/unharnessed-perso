@@ -18,6 +18,7 @@ mod digits;
 mod disk;
 mod dock;
 mod editor;
+mod engine;
 mod field;
 mod files;
 mod git;
@@ -148,7 +149,6 @@ struct Chat {
     redirected: std::collections::HashSet<usize>,
     wishes: std::collections::VecDeque<(String, String)>,
     horizon: motion::Slide<460>,
-    suggested: Option<&'static str>,
     reload_auth: bool,
     run: timeline::Run,
     queue: queue::Queue,
@@ -769,7 +769,6 @@ impl Desk {
             steering: vec![],
             steers: 0,
             redirected: Default::default(),
-            suggested: None,
             reload_auth: false,
             run: Default::default(),
             queue: Default::default(),
@@ -868,6 +867,18 @@ impl Desk {
                 return;
             }
             if c.review.busy {
+                return;
+            }
+            // The message stays in the draft until a model can receive it.
+            let useless = !c.shared()
+                && !c.editor.read(cx).content.trim().is_empty()
+                && preferences::accounts::usable(c.value("model")) == Some(false);
+            if useless && preferences::accounts::missing() {
+                self.show_accounts(w, cx);
+                return;
+            }
+            if useless && c.status == "Prêt" {
+                self.open_models("", w, cx);
                 return;
             }
         }
@@ -1175,15 +1186,7 @@ impl Render for Desk {
         {
             self.models = None;
         }
-        // The tour suggests a family: show its models, never pick one.
-        if self.settings.is_none()
-            && let Some(c) = self.chats.get_mut(self.index)
-            && c.status == "Prêt"
-            && let Some(name) = c.suggested.take()
-            && c.editor.read(cx).content.is_empty()
-        {
-            self.open_models(name, w, cx)
-        }
+        self.return_to_tour(w, cx);
         if self.settings.is_some() {
             return self.settings_page(w, cx);
         }
@@ -1786,6 +1789,8 @@ fn main() {
         ]);
         theme::load();
         cli::warm_up();
+        engine::prepare();
+        preferences::accounts::check();
         bind_all(cx);
 
         cx.on_window_closed(|cx| {
@@ -1942,6 +1947,7 @@ fn main() {
                                     }
                                     dirty |=
                                         s.settings_tick() | s.poll_origins() | links::arrived();
+                                    dirty |= engine::changed() | preferences::accounts::changed();
                                     dirty |= s.poll_voice(cx);
                                     let warn = s.store.warning;
                                     s.persist(cx, false);

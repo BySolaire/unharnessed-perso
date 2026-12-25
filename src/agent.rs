@@ -236,6 +236,7 @@ fn serve(
     let resume = launch.resume.clone();
     let binary = crate::setup::binary().ok_or("CLI absent · ouvre le guide de configuration")?;
     let mut command = launch.access.command(&binary, &dir)?;
+    crate::engine::isolate(&mut command, &binary);
     #[cfg(test)]
     if dir.join(".fixture-agent").is_dir() {
         command

@@ -593,7 +593,14 @@ impl Desk {
         if rows.is_empty() {
             rows.push(empty("Aucun fil pour l’instant").into_any_element())
         }
-        let ready = self.cli.is_some();
+        let notice = engine::notice();
+        let failed = notice.as_ref().is_some_and(|n| n.1);
+        let ready = self.cli.is_some() && !failed;
+        let foot: SharedString = match notice {
+            _ if self.cli.is_none() => "Configurer le CLI".into(),
+            Some((text, _)) => text.into(),
+            None => "Perso · Local".into(),
+        };
         col()
             .size_full()
             .p_2()
@@ -623,14 +630,15 @@ impl Desk {
                         look::DANGER
                     })))
                     .child(
-                        label(if ready {
-                            "Perso · Local"
-                        } else {
-                            "Configurer le CLI"
-                        })
-                        .flex_1()
-                        .truncate()
-                        .text_color(rgb(look::SOFT)),
+                        label(foot.clone())
+                            .id("engine-state")
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(rgb(look::SOFT))
+                            .cursor_pointer()
+                            .tooltip(move |_, cx| cx.new(|_| PathTip(foot.to_string())).into())
+                            .on_click(cx.listener(|s, _, w, cx| s.open_guide(w, cx))),
                     )
                     .child(
                         ui::action("archive", "Archives")

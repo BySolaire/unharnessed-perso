@@ -56,9 +56,23 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     }
     command
 }
+/// Without Apple's developer tools `/usr/bin/git` only opens a window that asks to
+/// install them, at every call. Look first, and then never call it.
 #[cfg(not(windows))]
 pub fn git() -> &'static Path {
-    Path::new("/usr/bin/git")
+    static GIT: std::sync::LazyLock<&str> = std::sync::LazyLock::new(|| {
+        let tools = Command::new("/usr/bin/xcode-select")
+            .arg("-p")
+            .output()
+            .is_ok_and(|o| o.status.success());
+        let own = ["/opt/homebrew/bin/git", "/usr/local/bin/git"];
+        match own.into_iter().find(|p| Path::new(p).is_file()) {
+            _ if tools => "/usr/bin/git",
+            Some(own) => own,
+            None => "/var/empty/git",
+        }
+    });
+    Path::new(*GIT)
 }
 /// Always a full path: a bare name could be found in the project itself.
 #[cfg(windows)]
@@ -76,6 +90,19 @@ pub fn git() -> &'static Path {
             .unwrap_or_else(|| r"C:\Program Files\Git\cmd\git.exe".into())
     });
     &GIT
+}
+pub fn has_git() -> bool {
+    git().is_file()
+}
+/// Git is only needed for the review and the branches: offered, never required.
+pub fn get_git(cx: &mut gpui::App) {
+    if WINDOWS {
+        cx.open_url("https://git-scm.com/download/win");
+    } else {
+        let _ = Command::new("/usr/bin/xcode-select")
+            .arg("--install")
+            .spawn();
+    }
 }
 /// A program in one of the absolute folders of PATH.
 #[cfg(windows)]

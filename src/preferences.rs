@@ -1,4 +1,5 @@
 //! ACP configuration, separate from prompt/queue and workspace persistence.
+pub mod accounts;
 mod custom;
 mod view;
 use super::*;
@@ -362,6 +363,10 @@ pub struct Panel {
     scope: usize,
     limit: usize,
     needs_reload: bool,
+    /// Opened for one account: its sign-in page opens without another click.
+    direct: bool,
+    /// An account has just been connected here.
+    linked: bool,
     model_pending: Option<(&'static str, String)>,
     focus: FocusHandle,
     previous: Option<FocusHandle>,
@@ -446,9 +451,11 @@ impl Panel {
         let restart = r.restart;
         let result = match r.rx.try_recv() {
             Ok(Reply::Update(u)) => {
+                let mut open = false;
                 if let Some(login) = &mut self.login {
                     match u["kind"].as_str() {
                         Some("url") => {
+                            open = self.direct && !login.url;
                             login.url = true;
                             login.info = strv(&u, "instructions")
                         }
@@ -458,6 +465,9 @@ impl Panel {
                         }
                         _ => {}
                     }
+                }
+                if open && self.extra.is_none() {
+                    self.extra = Some(self.send(OPEN, json!({})))
                 }
                 return true;
             }
@@ -478,10 +488,20 @@ impl Panel {
         self.login = None;
         self.confirm = None;
         match result {
-            Err(msg) => self.note = Some((msg, true)),
+            Err(msg) => {
+                // Opened for one account: the list was never read.
+                if self.data.is_null() && method == LOGIN {
+                    self.load()
+                }
+                self.note = Some((msg, true))
+            }
             Ok(data) => {
                 if matches!(method, KEY | LOGIN | LOGOUT) {
                     self.needs_reload = true
+                }
+                if self.page == Providers {
+                    accounts::learn(&data);
+                    self.linked |= matches!(method, KEY | LOGIN);
                 }
                 self.form = None;
                 if method == LOGIN && self.page == Mcp {
@@ -517,6 +537,9 @@ impl Panel {
         } else if !self.editing() {
             self.confirm = None;
             self.form = None;
+            if self.data.is_null() {
+                self.load()
+            }
             self.note = None
         }
     }
@@ -665,6 +688,8 @@ impl Desk {
             scope: 0,
             limit: 60,
             needs_reload: false,
+            direct: false,
+            linked: false,
             model_pending: None,
         };
         p.load();
@@ -685,6 +710,9 @@ impl Desk {
         }
         let p = self.settings.take().unwrap();
         w.focus(p.previous.as_ref().unwrap_or(&self.focus));
+        if p.linked {
+            self.refresh_empty()
+        }
         cx.notify()
     }
     pub fn settings_tick(&mut self) -> bool {
