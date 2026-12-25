@@ -1,34 +1,25 @@
 # Unharnessed Perso
 
-Application native (Rust et GPUI) pour macOS et Windows, au service de l’agent [Unharnessed](https://github.com/unharnessed-agent/Unharnessed) : conversations, fichiers, terminal et revue Git au même endroit. Version 2.12.0 (build 35).
+Application native (Rust et GPUI) pour macOS et Windows, au service de l’agent [Unharnessed](https://github.com/unharnessed-agent/Unharnessed) : conversations, fichiers, terminal et revue Git au même endroit. Version 2.13.0 (build 36).
 
 **Projet personnel et non officiel**, sans affiliation avec Unharnessed. Préversion de test, open source sous [licence MIT](LICENSE), comme le projet d’origine.
 
 ## Installation
 
-**Il te faut** un Mac Apple Silicon et le CLI Unharnessed installé. Testée sur macOS 27.2.
+Tout est inclus : l’app, le CLI Unharnessed et ce qu’il lui faut. [Télécharge la dernière version](https://github.com/BySolaire/unharnessed-perso/releases), ouvre-la, connecte ton compte et écris.
 
-1. [Télécharge la dernière version publiée](https://github.com/BySolaire/unharnessed-perso/releases), ouvre le ZIP et glisse l’app dans **Applications**. Tu peux aussi la [compiler](#compilation-locale).
-2. Essaie de l’ouvrir. macOS bloque l’app téléchargée, car elle n’est pas notariée par Apple.
-3. Va dans **Réglages Système → Confidentialité et sécurité**, puis clique sur **Ouvrir quand même**.
-4. Ouvre un dossier de projet avec **⌘O**, ou écris sans projet avec **Nouveau fil**. Si le CLI n’est pas détecté, clique sur **Configurer le CLI**.
+- **Mac** (Apple Silicon, testée sur macOS 27.2) : ouvre le fichier `.dmg` et glisse l’app dans **Applications**. Si macOS la bloque au premier lancement, va dans **Réglages Système → Confidentialité et sécurité**, puis clique sur **Ouvrir quand même** : l’app n’est pas notariée par Apple.
+- **Windows** (préversion, Windows 10 ou 11 64 bits) : ouvre le fichier `-setup.exe`. Aucun droit administrateur n’est demandé. Si SmartScreen le bloque, clique sur **Informations complémentaires → Exécuter quand même** : l’app n’est pas signée.
+
+Au premier lancement, l’app prépare son propre Python en arrière-plan. Il faut Internet cette fois-là, et environ 500 Mo de disque. Tu peux déjà te servir de l’app pendant ce temps.
+
+Il te faut un compte chez un fournisseur (Claude, ChatGPT, Gemini, Copilot, Grok…), une clé API ou un modèle local. Git est facultatif : il sert à la revue des changements et aux branches.
 
 Le CLI exécute ses commandes sans demander d’autorisation, avec tes droits. Ouvre uniquement des projets de confiance.
 
+Les raccourcis de cette page sont ceux du Mac. Sous Windows, **⌘** devient **Ctrl** et l’app affiche les bonnes touches. Les accès **Lecture seule** et **Projet** n’existent que sur macOS. Différences dans le [guide](GUIDE.md#windows-préversion).
+
 Un problème ou une idée ? [Ouvre une issue](https://github.com/BySolaire/unharnessed-perso/issues).
-
-### Windows (préversion)
-
-**Il te faut** Windows 10 ou 11 (64 bits), [Git](https://git-scm.com/download/win) et le CLI Unharnessed. Dans PowerShell :
-
-```powershell
-irm https://astral.sh/uv/install.ps1 | iex
-irm https://unharnessed.dev/install.ps1 | iex
-```
-
-Ouvre ensuite le ZIP Windows, garde le dossier où tu veux et lance **Unharnessed Perso.exe**. L’app n’est pas signée : si SmartScreen la bloque, clique sur **Informations complémentaires → Exécuter quand même**.
-
-Les raccourcis de cette page sont ceux du Mac. Sous Windows, **⌘** devient **Ctrl** et l’app affiche les bonnes touches. Les accès **Lecture seule** et **Projet** n’existent que sur macOS. Différences et compilation dans le [guide](GUIDE.md#windows-préversion).
 
 ## Accès de l’agent
 
@@ -88,22 +79,22 @@ Une conversation déjà rouverte par la barre latérale ou archivée sort de la 
 
 ## Compilation locale
 
-Prérequis : macOS, Rust compatible avec l’édition 2024, Xcode avec Metal, CLI Unharnessed de confiance. Pour choisir le CLI, utilise **⌘K → Guide** ou indique son chemin absolu dans `UNHARNESSED_BIN`.
+Prérequis : macOS, Rust compatible avec l’édition 2024, Xcode avec Metal. `bundle.sh` télécharge le CLI et `uv` aux versions et empreintes de `packaging/engine.txt`. Pour utiliser un autre CLI, passe par **⌘K → Guide** ou indique son chemin absolu dans `UNHARNESSED_BIN`.
 
 ```sh
 cargo fmt --check
 cargo check --locked
 cargo test --locked
 bash bundle.sh
-(cd dist/2.12.0 && shasum -a 256 -c *.sha256)
-open "dist/2.12.0/Unharnessed Perso.app"
+(cd dist/2.13.0 && shasum -a 256 -c *.sha256)
+open "dist/2.13.0/Unharnessed Perso.app"
 ```
 
-Si une version précédente est encore ouverte, quitte-la normalement avant de lancer la 2.12.0. Les deux utilisent le même espace Perso, protégé par un verrou.
+Si une version précédente est encore ouverte, quitte-la normalement avant de lancer la 2.13.0. Les deux utilisent le même espace Perso, protégé par un verrou.
 
-L’app, le ZIP et le DMG sont produits dans `dist/2.12.0/`. Signature ad hoc uniquement, sans notarisation, publication ni mise à jour automatique. Le script refuse les options de distribution publique.
+L’app, le ZIP et le DMG sont produits dans `dist/2.13.0/`. Signature ad hoc uniquement, sans notarisation, publication ni mise à jour automatique. Le script refuse les options de distribution publique.
 
-Validation du build 35 : 169 tests locaux, puis un essai réel avec deux rôles Unharnessed (Claude et GPT) : modèle imposé, reprise de session et réglages par défaut inchangés. Il n’est jamais lancé par défaut : `cargo test live -- --ignored --nocapture`.
+Validation du build 36 : tests locaux, puis installation et premier lancement sur un Mac et un PC neufs (`.github/workflows`). Le build 35 a aussi passé un essai réel avec deux rôles Unharnessed (Claude et GPT) : modèle imposé, reprise de session et réglages par défaut inchangés. Il n’est jamais lancé par défaut : `cargo test live -- --ignored --nocapture`.
 
 ## Développer depuis l’app
 
@@ -124,4 +115,4 @@ Le code est sous [licence MIT](LICENSE). Les polices, icônes et bibliothèques 
 
 ## Crédits
 
-[Logo Unharnessed](assets/LICENSE-Unharnessed) · [GPUI et éditeur](LICENSE-GPUI) · [Atelier Grotesk, dérivée d’Overused Grotesk](assets/OFL.txt) · [Rune](assets/LICENSE-Rune) · [Icônes](assets/LICENSE-Icons) · [Alacritty](assets/LICENSE-Alacritty) · [Similar](assets/LICENSE-Similar).
+[Logo Unharnessed](assets/LICENSE-Unharnessed) · [GPUI et éditeur](LICENSE-GPUI) · [Atelier Grotesk, dérivée d’Overused Grotesk](assets/OFL.txt) · [Rune](assets/LICENSE-Rune) · [Icônes](assets/LICENSE-Icons) · [Alacritty](assets/LICENSE-Alacritty) · [Similar](assets/LICENSE-Similar) · [uv](assets/LICENSE-uv).

@@ -58,6 +58,7 @@ Capture '07-retour-au-fil'
 Send $app '^t' 6
 Send $app 'echo "bonjour $PWD"{ENTER}' 3
 Capture '08-terminal'
+Send $app 'exit{ENTER}' 3
 Send $app '^t'
 Send $app '^,' 3
 Capture '09-reglages'
@@ -71,10 +72,20 @@ Start-Sleep -Seconds 5
 Capture '10-python-pret'
 & $python -c 'import rlm, numpy, pandas; print("moteur Python utilisable")'
 if ($LASTEXITCODE -ne 0) { throw 'Le Python préparé ne fonctionne pas' }
-Stop-Process -Id $app.Id
-Start-Sleep -Seconds 2
+[void]$app.CloseMainWindow()
+if (-not $app.WaitForExit(20000)) { Capture '11-fermeture'; throw 'L''app ne se ferme pas' }
 
+# Le désinstallateur rend la main avant d'avoir fini.
 $gone = Start-Process (Join-Path $home_ 'unins000.exe') '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
-Start-Sleep -Seconds 5
-if ($gone.ExitCode -ne 0 -or (Test-Path (Join-Path $home_ 'engine')) -or (Test-Path $python)) { throw 'La désinstallation a laissé des fichiers' }
+if ($gone.ExitCode -ne 0) { throw "Désinstallation : code $($gone.ExitCode)" }
+$venv = Join-Path $env:USERPROFILE '.unharnessed\perso'
+$end = (Get-Date).AddSeconds(90)
+while (((Test-Path $home_) -or (Test-Path $venv)) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 2 }
+foreach ($left in $home_, $venv) {
+  if (Test-Path $left) {
+    Get-ChildItem $left -Recurse -File | Select-Object -First 10 | ForEach-Object { Write-Host "Reste : $($_.FullName)" }
+    throw "La désinstallation a laissé $left"
+  }
+}
+if (-not (Test-Path (Join-Path $env:USERPROFILE '.unharnessed'))) { throw 'Les données du CLI ont disparu' }
 Write-Host 'Désinstallation propre'

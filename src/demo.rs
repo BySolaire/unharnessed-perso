@@ -38,6 +38,7 @@ pub fn start(w: &mut Window, cx: &mut Context<Desk>) {
                     "allow" => s.demo_allow(w, cx),
                     "context" => s.chats[i].draft.usage = arg.parse().ok().map(|n| (n, 100)),
                     "palette" => s.palette(w, cx),
+                    "tour" => s.demo_tour(arg.parse().unwrap_or(0), w, cx),
                     "voice" => {
                         if let Some(r) = team::find(arg) {
                             s.chats[i].choose_voice(r)

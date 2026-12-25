@@ -2,6 +2,15 @@
 
 [Retour à la présentation](README.md) · [Installation](README.md#compilation-locale) · [Raccourcis](#raccourcis-et-saisie) · [Distribution](#distribution-macos)
 
+## 2.13.0 · Tout inclus et premier lancement
+
+- **Moteur inclus** : l’app contient le CLI Unharnessed 0.0.11 et `uv`. Ils sont mis à jour avec elle. Un CLI choisi dans **⌘K → Guide** garde la priorité ; **Utiliser celui de l’app** revient en arrière.
+- **Python** : préparé une fois, au premier lancement, dans `~/.unharnessed/perso/`. Il est séparé de celui d’un CLI installé à part, pour que deux versions ne se reconstruisent pas l’une l’autre. Comptes, sessions et réglages restent communs. L’avancement s’affiche en bas à gauche ; en cas d’échec, **Réessayer** est dans le guide.
+- **Accueil** en quatre étapes : bienvenue, compte, projet, prêt. Un clic sur un compte ouvre sa page de connexion, puis l’app revient seule. **Commencer** ouvre un fil prêt à écrire.
+- **Sans compte** : le fil propose **Connecter un compte** à la place du modèle. Un message envoyé trop tôt reste dans la zone de rédaction.
+- **Git absent** : la carte du projet propose de l’installer. Rouvre l’app ensuite.
+- **Désinstaller sous Windows** retire l’app et son Python. Les conversations et les comptes restent dans `~/.unharnessed`.
+
 ## Windows (préversion)
 
 Même app et mêmes données de session que sur macOS. Ce qui change :
@@ -13,7 +22,7 @@ Même app et mêmes données de session que sur macOS. Ce qui change :
 - **Apparence** : rendu mat, sans Liquid Glass. L’app suit les réglages Windows « Effets d’animation » et « Effets de transparence ».
 - **Fichiers** : les liens symboliques et les jonctions dans un projet ne s’ouvrent pas dans l’éditeur de l’app.
 
-Compiler sur un PC demande Rust, les outils C++ de Visual Studio et le SDK Windows. `./bundle.ps1` produit le ZIP dans `dist/`. Le workflow `.github/workflows/windows.yml` teste, compile et démarre l’app sur une machine Windows de GitHub, sans rien publier.
+Compiler sur un PC demande Rust, les outils C++ de Visual Studio et le SDK Windows. Avec Inno Setup 6, `./bundle.ps1` produit l’installateur et le ZIP dans `dist/`. Le workflow `.github/workflows/windows.yml` teste l’app, l’installe et parcourt le premier lancement sur une machine Windows de GitHub, sans rien publier.
 
 ## 2.12.0 · Liens et code ouvert
 

@@ -338,6 +338,15 @@ impl Desk {
             cx.notify()
         }
     }
+    /// Past the last page, the end of the tour.
+    #[cfg(debug_assertions)]
+    pub fn demo_tour(&mut self, page: usize, w: &mut Window, cx: &mut Context<Self>) {
+        if page > LAST {
+            self.tour_next(w, cx)
+        } else {
+            self.tour_step(page, cx)
+        }
+    }
     fn tour_folder(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.choosing {
             return;
