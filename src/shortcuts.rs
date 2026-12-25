@@ -61,19 +61,91 @@ const RESERVED: [&str; 13] = [
     "cmd-shift-[",
     "cmd-shift-]",
 ];
+/// A binding written for macOS, on the keyboard of this system.
+pub fn on<A: Action>(key: &str, action: A, context: Option<&str>) -> KeyBinding {
+    KeyBinding::new(&sys::keys(key), action, context)
+}
+/// What this system can do. The glass is a material of macOS.
+pub fn list() -> impl Iterator<Item = &'static Shortcut> {
+    LIST.iter().filter(|s| !sys::WINDOWS || s.id != "glass")
+}
+/// The shortcut before any change. Brackets and the backquote need AltGr on many
+/// Windows keyboards.
+pub fn origin(s: &Shortcut) -> String {
+    match s.id {
+        "back" if sys::WINDOWS => "alt-left".into(),
+        "forward" if sys::WINDOWS => "alt-right".into(),
+        "terminal" if sys::WINDOWS => "ctrl-t".into(),
+        _ => sys::keys(s.key),
+    }
+}
+fn reserved(key: &str) -> bool {
+    const WINDOWS: [&str; 5] = [
+        "ctrl-y",
+        "alt-f4",
+        "ctrl-pageup",
+        "ctrl-pagedown",
+        "ctrl-tab",
+    ];
+    RESERVED.iter().any(|r| sys::keys(r) == key) || sys::WINDOWS && WINDOWS.contains(&key)
+}
 pub fn key(s: &Shortcut) -> String {
     theme::current()
         .keys
         .get(s.id)
         .filter(|k| Keystroke::parse(k).is_ok())
         .cloned()
-        .unwrap_or_else(|| s.key.into())
+        .unwrap_or_else(|| origin(s))
 }
 pub fn bind(cx: &mut App) {
-    cx.bind_keys(LIST.iter().filter_map(|s| binding(s.id, &key(s))));
+    cx.bind_keys(list().filter_map(|s| binding(s.id, &key(s))));
 }
-/// `cmd-shift-g` as shown in menus: `⇧ ⌘ G`.
+/// `cmd-shift-g` as shown in menus: `⇧ ⌘ G`, or `Ctrl+Maj+G` on Windows.
 pub fn shown(key: &str) -> String {
+    let text = symbols(key);
+    if sys::WINDOWS { spelled(&text) } else { text }
+}
+/// Mac symbols in a text, spelled as on a Windows keyboard: `⇧ ⌘ G` is
+/// `Ctrl+Maj+G`. Everything else is kept.
+fn spelled(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(['⌃', '⌥', '⇧', '⌘']) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let (mut ctrl, mut alt, mut shift) = (false, false, false);
+        while let Some(c) = rest.chars().next() {
+            match c {
+                '⌃' | '⌘' => ctrl = true,
+                '⌥' => alt = true,
+                '⇧' => shift = true,
+                _ => break,
+            }
+            rest = &rest[c.len_utf8()..];
+            // One space at most: more of them separate two hints.
+            rest = rest.strip_prefix(' ').unwrap_or(rest);
+        }
+        for (on, name) in [(ctrl, "Ctrl+"), (alt, "Alt+"), (shift, "Maj+")] {
+            if on {
+                out.push_str(name)
+            }
+        }
+        if let Some(after) = rest.strip_prefix('↵') {
+            out.push_str("Entrée");
+            rest = after;
+        }
+    }
+    out + rest
+}
+/// A hint written with Mac symbols, as it must be shown on this system.
+pub fn hint(text: impl Into<SharedString>) -> SharedString {
+    let text = text.into();
+    if !sys::WINDOWS {
+        return text;
+    }
+    live(&text).map_or(text, Into::into)
+}
+fn symbols(key: &str) -> String {
     let Ok(k) = Keystroke::parse(key) else {
         return key.into();
     };
@@ -102,49 +174,80 @@ pub fn shown(key: &str) -> String {
 /// Hints are written with the default shortcut. Show the user's own instead.
 pub fn live(text: &str) -> Option<String> {
     let custom = theme::current().keys;
-    if custom.is_empty() {
+    if custom.is_empty() && !sys::WINDOWS {
         return None;
     }
-    LIST.iter()
-        .filter(|s| custom.contains_key(s.id))
+    let own = LIST
+        .iter()
+        .filter(|s| sys::WINDOWS || custom.contains_key(s.id))
         .find_map(|s| {
-            let head = text.strip_suffix(&shown(s.key))?;
+            let head = text.strip_suffix(&symbols(s.key))?;
             // `⌘ G` is also the end of `⇧ ⌘ G`, another shortcut.
             let longer = ["⇧ ", "⌥ ", "⌃ "].iter().any(|m| head.ends_with(m));
             (!longer).then(|| format!("{head}{}", shown(&key(s))))
-        })
+        });
+    own.or_else(|| sys::WINDOWS.then(|| spelled(text)))
 }
 pub fn check(id: &str, key: &str) -> Result<(), String> {
     let k = Keystroke::parse(key).map_err(|_| "Raccourci non reconnu.".to_owned())?;
-    if !k.modifiers.platform && !k.modifiers.control {
-        return Err("Ajoute ⌘ ou ⌃ : une touche seule sert à écrire.".into());
+    // `Alt` with a letter types a character on many keyboards; with an arrow, never.
+    let alt = sys::WINDOWS && k.modifiers.alt && k.key.chars().count() > 1;
+    if !k.modifiers.platform && !k.modifiers.control && !alt {
+        return Err(if sys::WINDOWS {
+            "Ajoute Ctrl : une touche seule sert à écrire."
+        } else {
+            "Ajoute ⌘ ou ⌃ : une touche seule sert à écrire."
+        }
+        .into());
     }
     let digit = k.key.len() == 1 && k.key.bytes().all(|b| b.is_ascii_digit());
-    if RESERVED.contains(&key) || digit && k.modifiers.platform {
+    if reserved(key) || digit && k.modifiers.secondary() {
         return Err(format!("{} est réservé.", shown(key)));
     }
-    match LIST.iter().find(|s| s.id != id && self::key(s) == key) {
+    match list().find(|s| s.id != id && self::key(s) == key) {
         Some(s) => Err(format!("{} sert déjà à « {} ».", shown(key), s.label)),
         None => Ok(()),
     }
 }
 #[cfg(test)]
 mod tests {
-    use super::{LIST, check, shown};
+    use super::{LIST, check, list, origin, shown, spelled, symbols};
+    use crate::sys::keys;
     #[test]
     fn defaults_are_unique_and_valid() {
-        for s in LIST {
-            assert_eq!(check(s.id, s.key), Ok(()), "{}", s.id);
+        for s in list() {
+            assert_eq!(check(s.id, &origin(s)), Ok(()), "{}", s.id);
         }
+        assert!(LIST.len() - list().count() <= 1);
     }
     #[test]
     fn refuses_plain_reserved_and_taken_keys() {
         assert!(check("new", "g").is_err());
-        assert!(check("new", "cmd-q").is_err());
-        assert!(check("new", "cmd-1").is_err());
-        assert!(check("new", "cmd-k").is_err());
-        assert!(check("new", "cmd-shift-n").is_ok());
-        assert_eq!(shown("cmd-shift-g"), "⇧ ⌘ G");
-        assert_eq!(shown("cmd-alt-g"), "⌥ ⌘ G");
+        assert!(check("new", &keys("cmd-q")).is_err());
+        assert!(check("new", &keys("cmd-1")).is_err());
+        assert!(check("new", &keys("cmd-k")).is_err());
+        assert!(check("new", &keys("cmd-shift-n")).is_ok());
+        assert_eq!(symbols("cmd-shift-g"), "⇧ ⌘ G");
+        assert_eq!(symbols("cmd-alt-g"), "⌥ ⌘ G");
+        let windows = shown(&keys("cmd-shift-g")) == "Ctrl+Maj+G";
+        assert_eq!(windows, cfg!(windows));
+    }
+    #[test]
+    fn mac_symbols_are_spelled_for_windows() {
+        for (mac, windows) in [
+            ("Projets  ⌘ B", "Projets  Ctrl+B"),
+            ("⌘1", "Ctrl+1"),
+            ("⌥⌘↑ ↓", "Ctrl+Alt+↑ ↓"),
+            ("Réglages  ⌘ ,", "Réglages  Ctrl+,"),
+            ("⇧ ↵ pour une ligne", "Maj+Entrée pour une ligne"),
+            (
+                "⌘ P   Fichier     ⇧ ⌘ F   Texte",
+                "Ctrl+P   Fichier     Ctrl+Maj+F   Texte",
+            ),
+            ("avec ⌘P pour voir", "avec Ctrl+P pour voir"),
+            ("Accueil", "Accueil"),
+        ] {
+            assert_eq!(spelled(mac), windows);
+        }
     }
 }

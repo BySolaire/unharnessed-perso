@@ -2,6 +2,19 @@
 
 [Retour à la présentation](README.md) · [Installation](README.md#compilation-locale) · [Raccourcis](#raccourcis-et-saisie) · [Distribution](#distribution-macos)
 
+## Windows (préversion)
+
+Même app et mêmes données de session que sur macOS. Ce qui change :
+
+- **Accès de l’agent** : **Accès complet** uniquement. Les deux autres reposent sur le bac à sable de macOS. Un fil réglé sur un accès limité refuse de démarrer plutôt que de tourner sans limite.
+- **Raccourcis** : **Ctrl** remplace **⌘**. Exceptions : **Alt+← / Alt+→** pour la page précédente ou suivante, **Ctrl+T** pour le terminal, **Ctrl+Page préc. / Page suiv.** pour changer de conversation, **Ctrl+Y** pour rétablir. Sur un AZERTY, les onglets 1 à 9 répondent sans Maj. Tout le reste se change dans les réglages.
+- **Terminal** : PowerShell 7 s’il est installé, sinon celui de Windows. Quand il a le focus, **Ctrl** avec une lettre va au shell (**Ctrl+C** interrompt) ; **Ctrl+V** colle et **Ctrl+T** masque le terminal.
+- **Dictée** : le micro ouvre la saisie vocale de Windows (**Win+H**). L’app n’entend rien elle-même.
+- **Apparence** : rendu mat, sans Liquid Glass. L’app suit les réglages Windows « Effets d’animation » et « Effets de transparence ».
+- **Fichiers** : les liens symboliques et les jonctions dans un projet ne s’ouvrent pas dans l’éditeur de l’app.
+
+Compiler sur un PC demande Rust, les outils C++ de Visual Studio et le SDK Windows. `./bundle.ps1` produit le ZIP dans `dist/`. Le workflow `.github/workflows/windows.yml` teste, compile et démarre l’app sur une machine Windows de GitHub, sans rien publier.
+
 ## 2.12.0 · Liens et code ouvert
 
 - **Liens** : une adresse `http` ou `https` est reconnue dans les réponses, dans tes messages et dans la zone de rédaction, même sans mise en forme. Elle prend la couleur d’accent. Le logo remplace `https://` à l’écran ; ce que tu envoies ou copies garde l’adresse complète. Les blocs de code ne changent pas.

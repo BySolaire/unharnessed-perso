@@ -424,7 +424,7 @@ impl Peek {
                     .gap_2()
                     .justify_between()
                     .child(label("Lecture seule"))
-                    .child(label("⌘ J   Retour au fil")),
+                    .child(label(shortcuts::hint("⌘ J   Retour au fil"))),
             );
         row()
             .absolute()

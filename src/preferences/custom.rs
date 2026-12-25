@@ -186,7 +186,11 @@ impl Desk {
                     ))),
             )
             .child(line(
-                "Consignes  ·  ⇧ ↵ pour une nouvelle ligne",
+                if sys::WINDOWS {
+                    "Consignes  ·  Maj+Entrée pour une nouvelle ligne"
+                } else {
+                    "Consignes  ·  ⇧ ↵ pour une nouvelle ligne"
+                },
                 field(&f.instructions).min_h(px(96.)).into_any_element(),
             ))
             .child(
@@ -390,19 +394,21 @@ impl Desk {
                 sizes,
             ))
             .child(line("Largeur du fil", "Si la fenêtre le permet.", widths))
-            .child(
-                tile()
-                    .child(desc(
-                        "Verre",
-                        "Surfaces translucides de macOS. Désactivé : rendu mat.",
-                    ))
-                    .child(
-                        ui::toggle(!self.style_mat).on_click(cx.listener(|s, _, _, cx| {
-                            s.style_mat = !s.style_mat;
-                            cx.notify()
-                        })),
-                    ),
-            )
+            .when(!sys::WINDOWS, |d| {
+                d.child(
+                    tile()
+                        .child(desc(
+                            "Verre",
+                            "Surfaces translucides de macOS. Désactivé : rendu mat.",
+                        ))
+                        .child(
+                            ui::toggle(!self.style_mat).on_click(cx.listener(|s, _, _, cx| {
+                                s.style_mat = !s.style_mat;
+                                cx.notify()
+                            })),
+                        ),
+                )
+            })
             .child(
                 tile()
                     .child(desc(
@@ -439,7 +445,7 @@ impl Desk {
     fn keys_view(&self, p: &Panel, cx: &mut Context<Self>) -> Div {
         let custom = theme::current().keys;
         let mut body = col();
-        for (i, s) in shortcuts::LIST.iter().enumerate() {
+        for (i, s) in shortcuts::list().enumerate() {
             let recording = p.recording == Some(s.id);
             let id = s.id;
             body = body.child(
@@ -481,9 +487,7 @@ impl Desk {
     fn store_key(&mut self, id: &'static str, key: Option<String>, cx: &mut Context<Self>) {
         let result = theme::change(|v| {
             let own = key.filter(|k| {
-                shortcuts::LIST
-                    .iter()
-                    .any(|s| s.id == id && s.key != k.as_str())
+                shortcuts::list().any(|s| s.id == id && shortcuts::origin(s) != k.as_str())
             });
             match own {
                 Some(k) => v.keys.insert(id.into(), k),

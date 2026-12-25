@@ -441,7 +441,9 @@ version = "2.12.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.22.1",
+ "embed-resource",
  "gpui",
+ "image",
  "libc",
  "objc2",
  "objc2-app-kit",
@@ -454,6 +456,7 @@ dependencies = [
  "syntect",
  "tempfile",
  "unicode-segmentation",
+ "windows 0.61.3",
 ]
 
 [[package]]

@@ -1,11 +1,11 @@
 //! Local UI state only. ACP owns the transcript; we never write to a CLI session.
 use super::*;
+use crate::sys::Careful;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
     fs::{self, File, OpenOptions},
     io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
     path::Path,
     time::Instant,
 };
@@ -14,12 +14,7 @@ pub fn directory() -> Option<PathBuf> {
     std::env::var_os("UH_PERSO_STATE_DIR")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .or_else(|| {
-            Some(
-                PathBuf::from(std::env::var_os("HOME")?)
-                    .join("Library/Application Support/Unharnessed Perso"),
-            )
-        })
+        .or_else(sys::data)
 }
 #[derive(Default, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
@@ -114,11 +109,7 @@ impl Default for Snapshot {
 const CAP: u64 = 32 * 1024 * 1024;
 fn read_state(path: &Path) -> io::Result<Option<Vec<u8>>> {
     use std::io::Read;
-    let f = match OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-    {
+    let f = match OpenOptions::new().read(true).no_follow().open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
@@ -258,9 +249,9 @@ impl Store {
                 .read(true)
                 .write(true)
                 .create(true)
-                .custom_flags(libc::O_NOFOLLOW)
+                .no_follow()
                 .truncate(false)
-                .mode(0o600)
+                .private()
                 .open(dir.join("workspace.lock"))?;
             lock.try_lock().map_err(io::Error::from)?;
             let path = dir.join("workspace.json");
@@ -595,6 +586,7 @@ mod tests {
     use super::{Entry, Meta, Snapshot, dock, fs, resume_target};
     #[test]
     fn state_roundtrip() {
+        #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("state.json");
@@ -628,6 +620,7 @@ mod tests {
         assert_eq!(loaded.closed_tabs.last(), Some(1));
         assert_eq!(loaded.entries[1].draft, "Brouillon masqué");
         assert!(s == loaded);
+        #[cfg(unix)]
         assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
         fs::write(&path, b"{").unwrap();
         assert!(Snapshot::load(&path).is_err());
@@ -656,6 +649,8 @@ mod tests {
     #[test]
     fn legacy_state_and_queue() {
         let data = r#"{"version":1,"left":248,"right":360,"sidebar":true,"collapsed":[],"selected":0,"entries":[{"path":"/tmp/orion","id":"demo","meta":{"has_messages":true},"draft":"Brouillon 🪐","dock":false,"tab":"Files"}]}"#;
+        // An absolute path starts with a drive on Windows.
+        let data = data.replace("/tmp", if cfg!(windows) { "C:/tmp" } else { "/tmp" });
         let s = Snapshot::decode(data.as_bytes()).unwrap();
         assert!(s.welcome.is_empty() && s.tabs.is_empty() && !s.by_status && !s.field_paused);
         assert_eq!(s.closed_tabs.last(), None);
@@ -665,6 +660,7 @@ mod tests {
     }
     #[test]
     fn recover_private_previous_generation() {
+        #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("workspace.json");
@@ -683,6 +679,7 @@ mod tests {
         let mut saved = 0;
         for file in fs::read_dir(dir.path()).unwrap() {
             let f = file.unwrap();
+            #[cfg(unix)]
             assert_eq!(f.metadata().unwrap().permissions().mode() & 0o777, 0o600);
             if f.file_name().to_string_lossy().contains("damaged-") {
                 assert_eq!(fs::read(f.path()).unwrap(), b"{\"version\":");
@@ -750,6 +747,7 @@ mod tests {
         s.write(&p).unwrap();
         assert_eq!(Snapshot::load(&p).unwrap().left, 352.);
     }
+    #[cfg(unix)]
     #[test]
     fn symlink_never_followed() {
         let d = tempfile::tempdir().unwrap();

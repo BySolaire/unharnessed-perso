@@ -3,6 +3,9 @@ use crate::search::fold;
 use std::path::Path;
 mod finder;
 
+#[cfg(windows)]
+pub use native::attention;
+#[cfg(target_os = "macos")]
 pub fn attention() {
     use objc2_app_kit::{NSApplication, NSRequestUserAttentionType};
     if let Some(marker) = objc2::MainThreadMarker::new() {
@@ -22,7 +25,7 @@ pub fn project(path: &Path) -> String {
 /// Keep parent and project names without printing a long absolute path on
 /// every row. Full paths remain available in the tooltip.
 pub fn short_path(path: &Path) -> String {
-    if let Some(home) = std::env::var_os("HOME")
+    if let Some(home) = sys::home()
         && let Ok(rest) = path.strip_prefix(home)
     {
         return Path::new("~").join(rest).display().to_string();
@@ -673,16 +676,18 @@ impl Desk {
                     if c.meta.pinned { "pin" } else { "thread" },
                 ));
             }
-            choices.push(Choice::new(
-                Material,
-                if self.style_mat {
-                    "Utiliser Liquid Glass"
-                } else {
-                    "Utiliser le rendu mat"
-                },
-                "⌥ ⌘ G",
-                "layers",
-            ));
+            if !sys::WINDOWS {
+                choices.push(Choice::new(
+                    Material,
+                    if self.style_mat {
+                        "Utiliser Liquid Glass"
+                    } else {
+                        "Utiliser le rendu mat"
+                    },
+                    "⌥ ⌘ G",
+                    "layers",
+                ));
+            }
             choices.push(Choice::new(Preferences, "Réglages", "⌘ ,", "adjust"));
             choices.push(Choice::new(Home, "Accueil", "", "home"));
             choices.push(Choice::new(
@@ -1021,11 +1026,14 @@ impl Desk {
                         }))
                         .child(rune::control(item.icon, 16., DIM, i == pop.selected))
                         .child(div().flex_1().truncate().child(item.label))
-                        .child(if item.detail.contains(['⌘', '⌃']) {
-                            ui::keycap(item.detail)
-                        } else {
-                            label(item.detail).max_w(px(180.)).truncate()
-                        })
+                        .child(
+                            if item.detail.contains(['⌘', '⌃']) || item.detail.starts_with("Ctrl+")
+                            {
+                                ui::keycap(item.detail)
+                            } else {
+                                label(item.detail).max_w(px(180.)).truncate()
+                            },
+                        )
                         .on_click(cx.listener(move |s, _, w, cx| s.perform(cmd, w, cx))),
                 )
             }
@@ -1361,6 +1369,9 @@ pub fn notify(permission: bool) {
     let _ = std::thread::Builder::new()
         .name("desktop-notice".into())
         .spawn(move || {
+            #[cfg(windows)]
+            let _ = native::notify(body);
+            #[cfg(target_os = "macos")]
             let _ = std::process::Command::new("/usr/bin/osascript")
                 .args([
                     "-e",
@@ -1593,7 +1604,14 @@ impl Desk {
                     .border_color(rgba(0xffffff14))
                     .pt_3()
                     .gap_2()
-                    .child(label("Notifications macOS pour cette session").flex_1())
+                    .child(
+                        label(if sys::WINDOWS {
+                            "Notifications Windows pour cette session"
+                        } else {
+                            "Notifications macOS pour cette session"
+                        })
+                        .flex_1(),
+                    )
                     .child(ui::toggle(self.notify).on_click(cx.listener(|s, _, _, cx| {
                         s.notify = !s.notify;
                         cx.notify()
@@ -1634,6 +1652,7 @@ mod project_tests {
         let root = dir.path();
         std::fs::write(root.join("voix.txt"), "un\nÉté 🪐").unwrap();
         std::fs::write(root.join(".hidden"), "été").unwrap();
+        #[cfg(unix)]
         std::os::unix::fs::symlink(root.join("voix.txt"), root.join("link")).unwrap();
         let stop = Default::default();
         let (hits, _) = project_search(root, "ete", true, &stop).unwrap();

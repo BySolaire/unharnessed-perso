@@ -328,7 +328,7 @@ impl Desk {
                     .child(label(info).text_color(rgb(ICE)))
                     .child(
                         div()
-                            .font_family("Menlo")
+                            .font_family(sys::MONO)
                             .text_xs()
                             .child(p["command"].as_str().unwrap_or(id).to_owned()),
                     )
@@ -348,7 +348,7 @@ impl Desk {
                         .bg(rgb(0x0b0e12))
                         .rounded_md()
                         .p_2()
-                        .font_family("Menlo")
+                        .font_family(sys::MONO)
                         .text_xs()
                         .child(if d.tail.is_empty() {
                             "Aucune sortie".into()
@@ -365,7 +365,7 @@ impl Desk {
                     .gap_2()
                     .child(
                         div()
-                            .font_family("Menlo")
+                            .font_family(sys::MONO)
                             .text_xs()
                             .truncate()
                             .flex_1()

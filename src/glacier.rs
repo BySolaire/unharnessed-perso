@@ -30,11 +30,11 @@ fn marker() -> Option<PathBuf> {
     workspace::directory().map(|d| d.join("glacier-v2.seen"))
 }
 fn mark_seen(p: &std::path::Path) -> std::io::Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
+    use sys::Careful;
     match std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .mode(0o600)
+        .private()
         .open(p)
     {
         Ok(_) => Ok(()),
@@ -260,14 +260,14 @@ pub fn eyebrow(title: &'static str) -> Div {
         .child(div().h(px(1.)).w(px(25.)).bg(rgb(ICE)))
         .child(
             label(title)
-                .font_family("Menlo")
+                .font_family(sys::MONO)
                 .text_size(px(11.))
                 .text_color(rgb(0xb1ccdb)),
         )
 }
 fn code(s: &'static str) -> Div {
     div()
-        .font_family("Menlo")
+        .font_family(sys::MONO)
         .text_size(px(12.))
         .line_height(px(25.))
         .px_4()
@@ -834,7 +834,7 @@ impl Desk {
             .text_size(px(if small { 15. } else { 17. }))
             .line_height(px(if small { 20. } else { 24. }))
             .text_color(rgb(0xb4bdc8))
-            .child(detail);
+            .child(shortcuts::hint(detail));
         if hero {
             intro = intro.child(info).child(tools)
         } else {
@@ -904,7 +904,7 @@ impl Desk {
             .justify_between()
             .child(
                 label(concat!("GLACIER   /   ", env!("CARGO_PKG_VERSION")))
-                    .font_family("Menlo")
+                    .font_family(sys::MONO)
                     .text_size(px(11.))
                     .w(px(150.)),
             )
@@ -964,8 +964,8 @@ impl Desk {
             .child(
                 row()
                     .w_full()
-                    .pl(px(94.))
-                    .pr(px(width * 0.031))
+                    .pl(px(if sys::WINDOWS { 20. } else { 94. }))
+                    .pr(px(if sys::WINDOWS { 0. } else { width * 0.031 }))
                     .h(px(if small { 46. } else { 58. }))
                     .flex_shrink_0()
                     .border_b_1()
@@ -974,7 +974,7 @@ impl Desk {
                     .child(ui::brand(20.))
                     .child(label("Perso"))
                     .child(chrome::drag_area())
-                    .child(label(format!("0{} / 06", i + 1)).font_family("Menlo"))
+                    .child(label(format!("0{} / 06", i + 1)).font_family(sys::MONO))
                     .child(
                         btn(if summary {
                             "Fermer"
@@ -982,7 +982,8 @@ impl Desk {
                             "Passer l’introduction"
                         })
                         .on_click(cx.listener(|s, _, w, cx| s.leave_tour(w, cx))),
-                    ),
+                    )
+                    .children(chrome::controls(w)),
             )
             .child(
                 col()

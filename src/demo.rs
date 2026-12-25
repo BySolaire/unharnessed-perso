@@ -13,6 +13,7 @@ pub fn start(w: &mut Window, cx: &mut Context<Desk>) {
             let (verb, arg) = step.split_once(' ').unwrap_or((step, ""));
             let _ = desk.update_in(cx, |s, w, cx| {
                 // macOS stops drawing a covered window. Show it without focus.
+                #[cfg(target_os = "macos")]
                 if let Some(m) = objc2::MainThreadMarker::new() {
                     for v in objc2_app_kit::NSApplication::sharedApplication(m).windows() {
                         v.orderFrontRegardless()

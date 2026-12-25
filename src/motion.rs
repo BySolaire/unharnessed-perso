@@ -19,16 +19,25 @@ pub fn solid() -> bool {
 pub fn background() -> WindowBackgroundAppearance {
     WindowBackgroundAppearance::Opaque
 }
+/// Opaque surfaces, then reduced motion, as set in the system.
+#[cfg(target_os = "macos")]
+fn wanted() -> (bool, bool) {
+    let system = objc2_app_kit::NSWorkspace::sharedWorkspace();
+    (
+        system.accessibilityDisplayShouldReduceTransparency(),
+        system.accessibilityDisplayShouldReduceMotion(),
+    )
+}
+#[cfg(windows)]
+use native::preferences as wanted;
 pub fn preferences() {
+    let (solid, still) = wanted();
     SOLID.store(
-        objc2_app_kit::NSWorkspace::sharedWorkspace()
-            .accessibilityDisplayShouldReduceTransparency()
-            || std::env::var_os("UH_REDUCE_TRANSPARENCY").is_some(),
+        solid || std::env::var_os("UH_REDUCE_TRANSPARENCY").is_some(),
         Ordering::Relaxed,
     );
     REDUCED.store(
-        objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
-            || std::env::var_os("UH_REDUCE_MOTION").is_some(),
+        still || std::env::var_os("UH_REDUCE_MOTION").is_some(),
         Ordering::Relaxed,
     );
 }

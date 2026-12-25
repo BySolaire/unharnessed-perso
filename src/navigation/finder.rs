@@ -570,7 +570,7 @@ impl Desk {
                             .font_weight(FontWeight::MEDIUM)
                             .child(title),
                     )
-                    .child(label(sub).text_size(px(13.))),
+                    .child(label(shortcuts::hint(sub)).text_size(px(13.))),
             );
         }
         let n = hits.rows.len();

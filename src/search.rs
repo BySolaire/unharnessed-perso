@@ -1,10 +1,10 @@
 //! Workspace search. No project crawl, persistent index, tool output or agent calls.
+use crate::sys::Careful;
 use serde_json::Value;
 use std::{
     fs::OpenOptions,
     io::{BufRead, BufReader, Read},
     ops::Range,
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -334,7 +334,7 @@ fn saved_lines(
     }
     let file = OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .no_follow()
         .open(&saved.path)
         .ok()?;
     let meta = file.metadata().ok()?;
@@ -535,7 +535,9 @@ pub fn run(batch: Batch, query: &str, cancel: &AtomicBool) -> Results {
 mod tests {
     use super::*;
     use serde_json::json;
-    use std::{fs, os::unix::fs::symlink};
+    use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
 
     fn source(i: usize, title: &str) -> Source {
         Source::new(i, title.into(), "Halo".into(), false)
@@ -708,6 +710,7 @@ mod tests {
             match mode {
                 0 => s.id = "inconnu".into(),
                 1 => s.project.push("Ailleurs"),
+                #[cfg(unix)]
                 2 => {
                     let link = d.path().join("alias.jsonl");
                     symlink(&s.path, &link).unwrap();
@@ -717,6 +720,8 @@ mod tests {
                     s.path = d.path().join("sous-dossier.jsonl");
                     fs::create_dir(&s.path).unwrap();
                 }
+                #[cfg(windows)]
+                2 => continue,
                 4 => fs::remove_file(&s.path).unwrap(),
                 5 => s.path = "non-absolu.jsonl".into(),
                 _ => {

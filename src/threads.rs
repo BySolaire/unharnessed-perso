@@ -473,13 +473,13 @@ impl Desk {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |s, e: &MouseDownEvent, w, cx| {
-                    if e.modifiers.control {
+                    if sys::context_click(&e.modifiers) {
                         s.context(i, e.position, w, cx)
                     }
                 }),
             )
             .on_click(cx.listener(move |s, e: &ClickEvent, w, cx| {
-                if !e.modifiers().control && !s.composing(cx) {
+                if !sys::context_click(&e.modifiers()) && !s.composing(cx) {
                     s.archived = false;
                     s.activate(i, w, cx)
                 }

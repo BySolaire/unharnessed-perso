@@ -1,3 +1,5 @@
+// A window alone, without a console behind it.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod access;
 mod agent;
 mod branches;
@@ -10,7 +12,9 @@ mod composer;
 mod demo;
 mod details;
 mod dictation;
+#[cfg_attr(windows, path = "windows/digits.rs")]
 mod digits;
+#[cfg_attr(windows, path = "windows/disk.rs")]
 mod disk;
 mod dock;
 mod editor;
@@ -18,6 +22,7 @@ mod field;
 mod files;
 mod git;
 mod glacier;
+#[cfg_attr(windows, path = "windows/glass.rs")]
 mod glass;
 mod history;
 mod home;
@@ -30,6 +35,9 @@ mod look;
 mod markdown;
 mod models;
 mod motion;
+#[cfg(windows)]
+#[path = "windows/native.rs"]
+mod native;
 mod navigation;
 mod orb;
 mod peek;
@@ -47,6 +55,7 @@ mod shortcuts;
 mod stream;
 mod surfaces;
 mod switching;
+mod sys;
 mod team;
 mod terminal;
 mod theme;
@@ -540,7 +549,7 @@ fn button(s: &'static str, hover_color: u32) -> Stateful<Div> {
         .py_2()
         .text_size(px(13.))
         .child(motion::surface(6., hover_color, None))
-        .child(s)
+        .child(shortcuts::hint(s))
 }
 impl Desk {
     fn open(&mut self, _: &OpenProject, w: &mut Window, cx: &mut Context<Self>) {
@@ -1464,9 +1473,10 @@ impl Render for Desk {
             }))
             .on_action(cx.listener(|s, _: &QueuePrompt, w, cx| s.submit(true, w, cx)))
             .on_action(cx.listener(Self::send));
+        let controls = chrome::controls(w);
         let finish = |body: Div, cx: &mut Context<Self>| {
             shell
-                .child(self.title_strip(m, open, width, cx))
+                .child(self.title_strip(m, open, width, controls, cx))
                 .child(body)
                 .when(!open, |d| {
                     d.when_some(self.store.warning, |d, msg| {
@@ -1696,6 +1706,17 @@ impl Render for Desk {
         )
     }
 }
+/// Brackets need AltGr on many Windows keyboards.
+const NEXT: &str = if sys::WINDOWS {
+    "ctrl-pagedown"
+} else {
+    "cmd-shift-]"
+};
+const PREVIOUS: &str = if sys::WINDOWS {
+    "ctrl-pageup"
+} else {
+    "cmd-shift-["
+};
 fn bind_all(cx: &mut App) {
     cx.clear_key_bindings();
     editor::bind(cx);
@@ -1703,38 +1724,57 @@ fn bind_all(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("ctrl-tab", RollNext, None),
         KeyBinding::new("ctrl-shift-tab", RollPrev, None),
-        KeyBinding::new("cmd-1", Tab1, None),
-        KeyBinding::new("cmd-2", Tab2, None),
-        KeyBinding::new("cmd-3", Tab3, None),
-        KeyBinding::new("cmd-4", Tab4, None),
-        KeyBinding::new("cmd-5", Tab5, None),
-        KeyBinding::new("cmd-6", Tab6, None),
-        KeyBinding::new("cmd-7", Tab7, None),
-        KeyBinding::new("cmd-8", Tab8, None),
-        KeyBinding::new("cmd-9", Tab9, None),
+        shortcuts::on("cmd-1", Tab1, None),
+        shortcuts::on("cmd-2", Tab2, None),
+        shortcuts::on("cmd-3", Tab3, None),
+        shortcuts::on("cmd-4", Tab4, None),
+        shortcuts::on("cmd-5", Tab5, None),
+        shortcuts::on("cmd-6", Tab6, None),
+        shortcuts::on("cmd-7", Tab7, None),
+        shortcuts::on("cmd-8", Tab8, None),
+        shortcuts::on("cmd-9", Tab9, None),
     ]);
     cx.bind_keys([
         KeyBinding::new("left", GlacierBack, Some("Glacier")),
         KeyBinding::new("right", GlacierNext, Some("Glacier")),
         KeyBinding::new("escape", Dismiss, None),
         KeyBinding::new("tab", Complete, None),
-        KeyBinding::new("cmd-alt-up", PreviousChange, None),
-        KeyBinding::new("cmd-alt-down", NextChange, None),
+        shortcuts::on("cmd-alt-up", PreviousChange, None),
+        shortcuts::on("cmd-alt-down", NextChange, None),
         KeyBinding::new("shift-tab", BackChoice, None),
-        KeyBinding::new("cmd-f", FindSetting, Some("Preferences")),
-        KeyBinding::new("cmd-1", PageOne, Some("Preferences")),
-        KeyBinding::new("cmd-2", PageTwo, Some("Preferences")),
-        KeyBinding::new("cmd-3", PageThree, Some("Preferences")),
-        KeyBinding::new("cmd-4", PageFour, Some("Preferences")),
-        KeyBinding::new("cmd-5", PageFive, Some("Preferences")),
-        KeyBinding::new("cmd-6", PageSix, Some("Preferences")),
-        KeyBinding::new("cmd-7", PageSeven, Some("Preferences")),
-        KeyBinding::new("cmd-8", PageEight, Some("Preferences")),
-        KeyBinding::new("cmd-shift-]", NextThread, None),
-        KeyBinding::new("cmd-shift-[", PrevThread, None),
+        shortcuts::on("cmd-f", FindSetting, Some("Preferences")),
+        shortcuts::on("cmd-1", PageOne, Some("Preferences")),
+        shortcuts::on("cmd-2", PageTwo, Some("Preferences")),
+        shortcuts::on("cmd-3", PageThree, Some("Preferences")),
+        shortcuts::on("cmd-4", PageFour, Some("Preferences")),
+        shortcuts::on("cmd-5", PageFive, Some("Preferences")),
+        shortcuts::on("cmd-6", PageSix, Some("Preferences")),
+        shortcuts::on("cmd-7", PageSeven, Some("Preferences")),
+        shortcuts::on("cmd-8", PageEight, Some("Preferences")),
+        shortcuts::on(NEXT, NextThread, None),
+        shortcuts::on(PREVIOUS, PrevThread, None),
         KeyBinding::new("enter", SendPrompt, None),
-        KeyBinding::new("cmd-q", Quit, None),
+        shortcuts::on("cmd-q", Quit, None),
     ]);
+    // `Ctrl` + `&` must reach the first tab on a French keyboard.
+    #[cfg(windows)]
+    for (n, c) in digits::plain() {
+        let key = format!("ctrl-{c}");
+        if Keystroke::parse(&key).is_err() {
+            continue;
+        }
+        cx.bind_keys([match n {
+            1 => KeyBinding::new(&key, Tab1, None),
+            2 => KeyBinding::new(&key, Tab2, None),
+            3 => KeyBinding::new(&key, Tab3, None),
+            4 => KeyBinding::new(&key, Tab4, None),
+            5 => KeyBinding::new(&key, Tab5, None),
+            6 => KeyBinding::new(&key, Tab6, None),
+            7 => KeyBinding::new(&key, Tab7, None),
+            8 => KeyBinding::new(&key, Tab8, None),
+            _ => KeyBinding::new(&key, Tab9, None),
+        }]);
+    }
 }
 fn main() {
     Application::new().with_assets(ui::Assets).run(|cx| {
@@ -1769,6 +1809,8 @@ fn main() {
                 ..Default::default()
             },
             |w, cx| {
+                #[cfg(windows)]
+                native::opened(w);
                 cx.new(|cx| {
                     let desk_key = cx.weak_entity();
                     cx.intercept_keystrokes(move |ev, w, cx| {

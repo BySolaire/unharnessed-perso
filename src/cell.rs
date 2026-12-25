@@ -103,7 +103,7 @@ impl Cell {
                             .min_w_0()
                             .truncate()
                             .flex_1()
-                            .font_family("Menlo"),
+                            .font_family(sys::MONO),
                     )
                     .when_some(time, |d, t| d.child(label(t)))
                     .child(label(state).text_color(rgb(tint)))
@@ -213,7 +213,7 @@ impl Cell {
                 .overflow_scroll()
                 .bg(rgb(0x0b0e12))
                 .p_3()
-                .font_family("Menlo")
+                .font_family(sys::MONO)
                 .text_size(px(12.))
                 .line_height(px(19.))
                 .whitespace_nowrap()

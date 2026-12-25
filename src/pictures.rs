@@ -1,12 +1,12 @@
 //! Files that travel with a message: kept copies of pictures, thumbnails in the
 //! draft, the queue and the thread, and a full-size viewer inside the window.
 use super::*;
+use crate::sys::Careful;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
     hash::{DefaultHasher, Hasher},
     io::{self, Read, Write},
-    os::unix::fs::OpenOptionsExt,
     path::Path,
 };
 /// Kept copies are only a cache for display: the CLI has its own.
@@ -91,7 +91,7 @@ fn keep_in(root: &Path, bytes: &[u8], name: &str) -> io::Result<PathBuf> {
         .write(true)
         .create(true)
         .truncate(true)
-        .mode(0o600)
+        .private()
         .open(&path)?
         .write_all(bytes)?;
     Ok(path)
@@ -421,11 +421,13 @@ mod tests {
     }
     #[test]
     fn copies_are_private_shared_and_keep_their_name() {
+        #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt;
         let d = tempfile::tempdir().unwrap();
         let a = keep_in(d.path(), b"abc", "Capture d’écran.png").unwrap();
         assert_eq!(keep_in(d.path(), b"abc", "Capture d’écran.png").unwrap(), a);
         assert_ne!(keep_in(d.path(), b"abd", "Capture d’écran.png").unwrap(), a);
+        #[cfg(unix)]
         assert_eq!(
             std::fs::metadata(&a).unwrap().permissions().mode() & 0o777,
             0o600

@@ -2,7 +2,6 @@
 use super::*;
 use std::{
     io::Read,
-    os::unix::ffi::OsStrExt,
     path::Path,
     process::{Command, Stdio},
 };
@@ -35,7 +34,7 @@ pub(crate) fn git(root: &Path, args: &[&str], path: Option<&Path>) -> Result<Vec
 
 /// Do not inherit a parent shell's repository or index. Never run checkout hooks.
 pub(crate) fn command(root: &Path) -> Command {
-    let mut cmd = Command::new("/usr/bin/git");
+    let mut cmd = sys::command(sys::git());
     for key in [
         "GIT_DIR",
         "GIT_WORK_TREE",
@@ -100,7 +99,7 @@ fn status(bytes: &[u8]) -> Review {
             result.branch = String::from_utf8_lossy(&row[3..]).into_owned();
             continue;
         }
-        let path = PathBuf::from(std::ffi::OsStr::from_bytes(&row[3..]));
+        let path = sys::path(&row[3..]);
         if path
             .components()
             .any(|c| !matches!(c, std::path::Component::Normal(_)))
@@ -136,13 +135,11 @@ fn review(root: &Path, wanted: Option<Change>) -> Result<Review, String> {
     )?);
     if !r.rows.is_empty() {
         let raw = git(root, &["rev-parse", "--show-prefix"], None)?;
-        let prefix = Path::new(std::ffi::OsStr::from_bytes(
-            raw.strip_suffix(b"\n").unwrap_or(&raw),
-        ));
+        let prefix = sys::path(raw.strip_suffix(b"\n").unwrap_or(&raw));
         for ch in &mut r.rows {
             ch.path = ch
                 .path
-                .strip_prefix(prefix)
+                .strip_prefix(&prefix)
                 .map_err(|_| "Chemin Git hors projet")?
                 .to_path_buf()
         }
@@ -270,7 +267,7 @@ impl Desk {
                 .flex_1()
                 .min_h_0()
                 .overflow_scroll()
-                .font_family("Menlo")
+                .font_family(sys::MONO)
                 .text_size(px(12.))
                 .line_height(px(21.))
                 .whitespace_nowrap();
@@ -390,7 +387,7 @@ fn patch(body: Div, patch: &str, enabled: bool, index: bool, cx: &mut Context<De
         .bg(rgb(0x0e1115))
         .rounded_lg()
         .overflow_scroll()
-        .font_family("Menlo")
+        .font_family(sys::MONO)
         .text_size(px(12.))
         .line_height(px(19.))
         .whitespace_nowrap();
@@ -498,7 +495,7 @@ fn patch(body: Div, patch: &str, enabled: bool, index: bool, cx: &mut Context<De
 }
 #[cfg(test)]
 mod tests {
-    use super::{Command, Path, counts, review, status};
+    use super::{Path, counts, review, status};
     #[test]
     fn nested_project_literal_paths() {
         let t = tempfile::tempdir().unwrap();
@@ -507,7 +504,7 @@ mod tests {
         std::fs::create_dir(&dir).unwrap();
         let run = |args: &[&str]| {
             assert!(
-                Command::new("/usr/bin/git")
+                crate::sys::command(crate::sys::git())
                     .current_dir(r)
                     .env("GIT_CONFIG_GLOBAL", "/dev/null")
                     .env("GIT_CONFIG_NOSYSTEM", "1")

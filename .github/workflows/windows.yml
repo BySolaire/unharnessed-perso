@@ -1,0 +1,63 @@
+# Tests, compile and start the app on a real Windows. Publishes nothing: the ZIP
+# is an artifact of the run.
+name: Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target x86_64-pc-windows-msvc
+          rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+      - name: Tests
+        run: |
+          git config --global core.autocrlf false
+          cargo test --locked --target x86_64-pc-windows-msvc
+      - name: ZIP
+        run: ./bundle.ps1
+      - name: Start the app
+        run: |
+          $zip = Get-ChildItem dist -Recurse -Filter *.zip | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath essai
+          $env:UH_PERSO_STATE_DIR = Join-Path $env:RUNNER_TEMP 'espace'
+          $app = Start-Process 'essai/Unharnessed Perso/Unharnessed Perso.exe' -PassThru
+          Start-Sleep -Seconds 12
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+          $shot.Save((Join-Path (Get-Location) 'essai/ecran.png'))
+          $app.Refresh()
+          if ($app.HasExited) { throw "L'app s'est fermée, code $($app.ExitCode)" }
+          if ($app.MainWindowHandle -eq 0) { throw "L'app n'a pas de fenêtre" }
+          Stop-Process -Id $app.Id
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Unharnessed-Perso-windows-x64
+          path: |
+            dist/**/*.zip
+            dist/**/*.sha256
+            essai/ecran.png

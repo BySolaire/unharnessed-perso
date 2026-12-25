@@ -618,9 +618,7 @@ impl Desk {
         });
         let control = if current.is_none() {
             Some(Agent::control(
-                std::env::var_os("HOME")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(std::env::temp_dir),
+                sys::home().unwrap_or_else(std::env::temp_dir),
             ))
         } else {
             None
@@ -764,7 +762,7 @@ mod tests {
     fn settings_can_be_queued_before_control_ready() {
         let t = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(t.path().join(".fixture-agent/sessions")).unwrap();
-        let a = crate::Agent::control(t.path().canonicalize().unwrap());
+        let a = crate::Agent::control(crate::sys::real(t.path()));
         let (tx, rx) = channel();
         a.tx.send(crate::Input::Preferences(Call {
             method: PROVIDERS,

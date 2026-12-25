@@ -167,15 +167,20 @@ pub fn brand(sz: f32) -> Div {
 pub fn mono(cx: &App) -> &'static str {
     static FAMILY: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
     FAMILY.get_or_init(|| {
+        const BEST: &str = if sys::WINDOWS {
+            "Cascadia Mono"
+        } else {
+            "SF Mono"
+        };
         if cx
             .text_system()
             .all_font_names()
             .iter()
-            .any(|name| name == "SF Mono")
+            .any(|name| name == BEST)
         {
-            "SF Mono"
+            BEST
         } else {
-            "Menlo"
+            sys::MONO
         }
     })
 }
@@ -280,7 +285,7 @@ pub fn press(id: &'static str, key: &'static str, state: Press) -> Stateful<Div>
 
 /// Quiet shortcut hint. Use the same keycaps in menus and empty states.
 pub fn keycap(key: impl Into<SharedString>) -> Div {
-    label(key)
+    label(shortcuts::hint(key))
         .text_size(px(11.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(0xc0c1c6))

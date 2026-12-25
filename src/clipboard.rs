@@ -1,15 +1,23 @@
 //! Images and files from the macOS clipboard. GPUI only reads text when a text
 //! type is present and does not expose Finder files, so read the pasteboard here.
+#[cfg(windows)]
+#[path = "windows/clipboard.rs"]
+mod native;
+use crate::sys::Careful;
+#[cfg(windows)]
+pub use native::read;
+#[cfg(target_os = "macos")]
 use objc2::{AnyThread, rc::Retained};
+#[cfg(target_os = "macos")]
 use objc2_app_kit::{
     NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardTypeFileURL,
     NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF,
 };
+#[cfg(target_os = "macos")]
 use objc2_foundation::{NSData, NSDictionary, NSString, NSURL};
 use std::{
     fs, io,
     io::Write,
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -25,9 +33,11 @@ pub enum Content {
 
 /// Files first, then an image. Text wins over an image: spreadsheets and word
 /// processors publish a picture next to the text the user wants to paste.
+#[cfg(target_os = "macos")]
 pub fn read() -> Option<Content> {
     read_from(&NSPasteboard::generalPasteboard())
 }
+#[cfg(target_os = "macos")]
 fn read_from(board: &NSPasteboard) -> Option<Content> {
     // SAFETY: AppKit's own immutable type constants.
     let (url, text, png, tiff) = unsafe {
@@ -62,6 +72,7 @@ fn read_from(board: &NSPasteboard) -> Option<Content> {
     light(board.dataForType(tiff)?, false)
 }
 
+#[cfg(target_os = "macos")]
 fn encode(data: &NSData, kind: NSBitmapImageFileType) -> Option<Vec<u8>> {
     let rep: Retained<NSBitmapImageRep> =
         NSBitmapImageRep::initWithData(NSBitmapImageRep::alloc(), data)?;
@@ -69,6 +80,7 @@ fn encode(data: &NSData, kind: NSBitmapImageFileType) -> Option<Vec<u8>> {
     unsafe { rep.representationUsingType_properties(kind, &NSDictionary::new()) }
         .map(|d| d.to_vec())
 }
+#[cfg(target_os = "macos")]
 fn light(data: Retained<NSData>, png: bool) -> Option<Content> {
     let bytes = if png {
         data.to_vec()
@@ -95,7 +107,7 @@ pub fn store(dir: &Path, bytes: &[u8], ext: &str) -> io::Result<PathBuf> {
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .mode(0o600)
+        .private()
         .open(&path)?
         .write_all(bytes)?;
     Ok(path)
@@ -120,8 +132,10 @@ pub fn prune(dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
     // 2 x 1 PNG: one red and one blue pixel.
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4zwAE/wEHAAH/4iOeWQAAAABJRU5ErkJggg==";
+    #[cfg(target_os = "macos")]
     /// A private pasteboard: the user's own clipboard is never touched.
     #[test]
     fn images_files_and_text_have_a_fixed_priority() {
@@ -166,10 +180,12 @@ mod tests {
     }
     #[test]
     fn pasted_images_are_private_and_never_overwritten() {
+        #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let path = store(dir.path(), b"abc", "png").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"abc");
+        #[cfg(unix)]
         assert_eq!(
             fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600

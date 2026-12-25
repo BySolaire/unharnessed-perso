@@ -740,7 +740,7 @@ mod tests {
     fn handshake() {
         let temp = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(temp.path().join(".fixture-agent/sessions")).unwrap();
-        let a = Agent::start(temp.path().canonicalize().unwrap(), None, Access::Full);
+        let a = Agent::start(crate::sys::real(temp.path()), None, Access::Full);
         match a
             .rx
             .recv_timeout(std::time::Duration::from_secs(12))
@@ -759,7 +759,7 @@ mod tests {
     #[ignore]
     fn replay() {
         let temp = tempfile::tempdir().unwrap();
-        let dir = temp.path().canonicalize().unwrap();
+        let dir = crate::sys::real(temp.path());
         let sessions = dir.join(".fixture-agent/sessions");
         std::fs::create_dir_all(&sessions).unwrap();
         let id = "12345678-1234-4321-8123-123456789012";

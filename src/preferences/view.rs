@@ -190,25 +190,27 @@ impl Desk {
     }
     fn general_view(&self, p: &Panel, cx: &mut Context<Self>) -> Div {
         let mut body = col();
-        body = body.child(section("Apparence sur ce Mac")).child(
-            tile()
-                .id("glass-style")
-                .child(ui::glyph("layers", 18., DIM))
-                .child(desc(
-                    "Liquid Glass",
-                    if motion::solid() {
-                        "Mat imposé par Réduire la transparence"
-                    } else {
-                        "Onglet actif et saisie · sur macOS 26 et ultérieur"
-                    },
-                ))
-                .child(
-                    ui::toggle(!self.style_mat).on_click(cx.listener(|s, _, _, cx| {
-                        s.style_mat = !s.style_mat;
-                        cx.notify()
-                    })),
-                ),
-        );
+        if !sys::WINDOWS {
+            body = body.child(section("Apparence sur ce Mac")).child(
+                tile()
+                    .id("glass-style")
+                    .child(ui::glyph("layers", 18., DIM))
+                    .child(desc(
+                        "Liquid Glass",
+                        if motion::solid() {
+                            "Mat imposé par Réduire la transparence"
+                        } else {
+                            "Onglet actif et saisie · sur macOS 26 et ultérieur"
+                        },
+                    ))
+                    .child(
+                        ui::toggle(!self.style_mat).on_click(cx.listener(|s, _, _, cx| {
+                            s.style_mat = !s.style_mat;
+                            cx.notify()
+                        })),
+                    ),
+            );
+        }
         let values = &p.data["values"];
         for (i, (key, name, detail)) in FLAGS.iter().copied().enumerate() {
             if matches!(i, 0 | 1 | 4) {
@@ -255,7 +257,7 @@ impl Desk {
                             .min_w(px(62.))
                             .text_center()
                             .text_color(rgb(TEXT))
-                            .font_family("Menlo"),
+                            .font_family(sys::MONO),
                     )
                     .child(btn("+").on_click(cx.listener(move |s, _, _, cx| {
                         s.panel_mut()
@@ -1227,7 +1229,7 @@ impl Desk {
             .w_full()
             .flex_shrink_0()
             .pl(px(rail + if side { left + 16. } else { 46. }))
-            .pr(px(10.))
+            .when(!sys::WINDOWS, |d| d.pr(px(10.)))
             .gap_1()
             .when(!index, |d| {
                 d.child(
@@ -1251,7 +1253,8 @@ impl Desk {
                 ui::action("close", "Fermer les réglages  Échap")
                     .id("settings-close")
                     .on_click(cx.listener(|s, _, w, cx| s.exit_settings(w, cx))),
-            );
+            )
+            .children(chrome::controls(w));
         let threads = side.then(|| {
             div()
                 .w(px(left + 16.))

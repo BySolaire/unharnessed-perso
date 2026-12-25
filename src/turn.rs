@@ -1,10 +1,8 @@
 //! ACP boundary snapshots. A change during a turn is not proof of authorship.
-use crate::{disk, git};
+use crate::{disk, git, sys};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    ffi::OsStr,
     ops::Range,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -60,7 +58,7 @@ pub fn capture(root: &Path) -> Snapshot {
             snap.truncated = true;
             break;
         }
-        let p = Path::new(OsStr::from_bytes(name));
+        let p = &*sys::path(name);
         if p.to_str().is_none_or(|s| s.chars().any(char::is_control))
             || p.components()
                 .any(|c| !matches!(c, std::path::Component::Normal(_)))

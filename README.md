@@ -1,6 +1,6 @@
 # Unharnessed Perso
 
-Application macOS native (Rust et GPUI) pour l’agent [Unharnessed](https://github.com/unharnessed-agent/Unharnessed) : conversations, fichiers, terminal et revue Git au même endroit. Version 2.12.0 (build 35).
+Application native (Rust et GPUI) pour macOS et Windows, au service de l’agent [Unharnessed](https://github.com/unharnessed-agent/Unharnessed) : conversations, fichiers, terminal et revue Git au même endroit. Version 2.12.0 (build 35).
 
 **Projet personnel et non officiel**, sans affiliation avec Unharnessed. Préversion de test, open source sous [licence MIT](LICENSE), comme le projet d’origine.
 
@@ -16,6 +16,19 @@ Application macOS native (Rust et GPUI) pour l’agent [Unharnessed](https://git
 Le CLI exécute ses commandes sans demander d’autorisation, avec tes droits. Ouvre uniquement des projets de confiance.
 
 Un problème ou une idée ? [Ouvre une issue](https://github.com/BySolaire/unharnessed-perso/issues).
+
+### Windows (préversion)
+
+**Il te faut** Windows 10 ou 11 (64 bits), [Git](https://git-scm.com/download/win) et le CLI Unharnessed. Dans PowerShell :
+
+```powershell
+irm https://astral.sh/uv/install.ps1 | iex
+irm https://unharnessed.dev/install.ps1 | iex
+```
+
+Ouvre ensuite le ZIP Windows, garde le dossier où tu veux et lance **Unharnessed Perso.exe**. L’app n’est pas signée : si SmartScreen la bloque, clique sur **Informations complémentaires → Exécuter quand même**.
+
+Les raccourcis de cette page sont ceux du Mac. Sous Windows, **⌘** devient **Ctrl** et l’app affiche les bonnes touches. Les accès **Lecture seule** et **Projet** n’existent que sur macOS. Différences et compilation dans le [guide](GUIDE.md#windows-préversion).
 
 ## Accès de l’agent
 
@@ -69,7 +82,7 @@ Une conversation déjà rouverte par la barre latérale ou archivée sort de la 
 
 ## Données et limites
 
-- L’application utilise `~/Library/Application Support/Unharnessed Perso/` pour les onglets, les projets récents, les brouillons, la visite initiale et le chemin du CLI sélectionné. Elle ne migre pas l’espace `Atelier`. `UH_PERSO_STATE_DIR` permet de choisir un autre chemin absolu ; `UH_DESKTOP_STATE_DIR` est ignoré.
+- L’application utilise `~/Library/Application Support/Unharnessed Perso/` (sous Windows, `%APPDATA%\Unharnessed Perso\`) pour les onglets, les projets récents, les brouillons, la visite initiale et le chemin du CLI sélectionné. Elle ne migre pas l’espace `Atelier`. `UH_PERSO_STATE_DIR` permet de choisir un autre chemin absolu ; `UH_DESKTOP_STATE_DIR` est ignoré.
 - Les sessions, fournisseurs et réglages du **CLI** restent partagés par défaut avec les autres clients. Évite de modifier la même session ou les mêmes fichiers simultanément. En accès complet, le CLI peut lire et modifier tout ce que tu peux modifier, et exécuter des commandes. Les accès **Lecture seule** et **Projet** limitent les écritures, pas la lecture ni le réseau.
 - Les aperçus et les brouillons sont stockés en clair. N’y laisse pas de secrets. Les pièces jointes et les modifications de fichiers non enregistrées ne sont pas restaurées après un redémarrage.
 

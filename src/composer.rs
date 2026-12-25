@@ -95,7 +95,7 @@ impl Draft {
                                 stack.push(f.path())
                             } else if t.is_file() {
                                 if let Ok(rel) = f.path().strip_prefix(&path) {
-                                    files.push(rel.to_string_lossy().to_string())
+                                    files.push(sys::slashed(rel))
                                 }
                             }
                         }

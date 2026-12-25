@@ -5,7 +5,7 @@ use crate::{
     cli::Launch,
 };
 use serde_json::{Value, json};
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 
 fn ready(a: &Agent) -> (Value, Saved) {
     loop {
@@ -45,15 +45,16 @@ fn ask(a: &Agent, text: &str) -> String {
 #[test]
 #[ignore]
 fn live_roles_use_their_model_and_leave_defaults_alone() {
-    let settings =
-        PathBuf::from(std::env::var_os("HOME").unwrap()).join(".unharnessed/settings.json");
+    let settings = crate::sys::home()
+        .unwrap()
+        .join(".unharnessed/settings.json");
     let before = std::fs::read(&settings).unwrap();
     for model in [
         r#"["anthropic","claude-sonnet-5-6"]"#,
         r#"["openai-codex","gpt-6.2-sol"]"#,
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = crate::sys::real(dir.path());
         let launch = |resume| Launch {
             model: model.into(),
             effort: "low".into(),

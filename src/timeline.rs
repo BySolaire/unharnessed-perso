@@ -5,15 +5,10 @@ use std::{collections::HashMap, time::Instant};
 /// A wall-clock label belongs only to a turn completed in this window. Replay
 /// has no reliable per-message timestamps; never substitute the time of loading.
 fn local_clock() -> Option<String> {
-    let now: libc::time_t = std::time::SystemTime::now()
+    let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_secs()
-        .try_into()
         .ok()?;
-    let mut tm = std::mem::MaybeUninit::uninit();
-    // SAFETY: localtime_r writes to the caller's own tm and returns null on failure.
-    let t = unsafe { libc::localtime_r(&now, tm.as_mut_ptr()).as_ref()? };
+    let t = sys::local(now.as_secs())?;
     Some(format!("{:02}:{:02}", t.tm_hour, t.tm_min))
 }
 const OK: u32 = 0x8dd9bc;

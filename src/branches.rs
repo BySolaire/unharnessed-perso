@@ -1,8 +1,7 @@
 //! Local ref operations only. No checkout, reset or clean in the source directory.
 use crate::git::{command, output};
+use crate::sys;
 use std::{
-    ffi::OsStr,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     process::Stdio,
 };
@@ -20,7 +19,7 @@ fn run(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     output(cmd)
 }
 fn path_line(raw: &[u8]) -> PathBuf {
-    PathBuf::from(OsStr::from_bytes(raw.strip_suffix(b"\n").unwrap_or(raw)))
+    sys::path(raw.strip_suffix(b"\n").unwrap_or(raw))
 }
 pub fn catalog(root: &Path) -> Result<Catalog, String> {
     let base = path_line(&run(root, &["rev-parse", "--show-toplevel"])?);
@@ -46,10 +45,7 @@ pub fn catalog(root: &Path) -> Result<Catalog, String> {
     let mut trees = vec![];
     for field in data.split(|b| *b == 0) {
         if let Some(p) = field.strip_prefix(b"worktree ") {
-            trees.push((
-                PathBuf::from(OsStr::from_bytes(p)),
-                "HEAD détachée".to_string(),
-            ))
+            trees.push((sys::path(p), "HEAD détachée".to_string()))
         } else if let Some(b) = field.strip_prefix(b"branch refs/heads/") {
             if let Some(last) = trees.last_mut() {
                 last.1 = String::from_utf8_lossy(b).into_owned()
@@ -154,10 +150,9 @@ mod tests {
     use std::{
         fs,
         path::{Path, PathBuf},
-        process::Command,
     };
     fn git(root: &Path, args: &[&str]) -> Vec<u8> {
-        let out = Command::new("/usr/bin/git")
+        let out = crate::sys::command(crate::sys::git())
             .current_dir(root)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -177,7 +172,7 @@ mod tests {
     }
     fn repo() -> (tempfile::TempDir, PathBuf) {
         let t = tempfile::tempdir().unwrap();
-        let p = t.path().canonicalize().unwrap().join("Project with spaces");
+        let p = crate::sys::real(t.path()).join("Project with spaces");
         fs::create_dir(&p).unwrap();
         git(&p, &["init", "-q", "-b", "main"]);
         fs::write(p.join("file"), "initial\n").unwrap();
@@ -228,7 +223,7 @@ mod tests {
         let tree = create(&p, &c, Mode::Tree, "feature/isolated")
             .unwrap()
             .unwrap();
-        assert!(tree.starts_with(t.path().canonicalize().unwrap()));
+        assert!(tree.starts_with(crate::sys::real(t.path())));
         assert_eq!(fs::read(tree.join("file")).unwrap(), b"initial\n");
         assert!(!tree.join("local").exists());
         assert_eq!(git(&p, &["show", ":file"]), b"staged");
@@ -288,6 +283,7 @@ mod tests {
         fs::write(p.join("ignored"), "secret").unwrap();
         fs::write(p.join("new"), "new\n").unwrap();
         fs::write(p.join("binary"), b"\0ab").unwrap();
+        #[cfg(unix)]
         std::os::unix::fs::symlink(p.join("new"), p.join("link")).unwrap();
         fs::remove_file(p.join("file")).unwrap();
         let r = before.compare(capture(&p));

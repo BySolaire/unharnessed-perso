@@ -650,7 +650,7 @@ impl Desk {
                 )
                 .child(label(if d.crlf { "CRLF" } else { "LF" }))
                 .child(
-                    label(if d.error.is_some() {
+                    label(shortcuts::hint(if d.error.is_some() {
                         "À vérifier"
                     } else if d.saving {
                         "Écriture…"
@@ -658,7 +658,7 @@ impl Desk {
                         "Modifié  ⌘ S"
                     } else {
                         "Enregistré"
-                    })
+                    }))
                     .text_color(rgb(if dirty || d.error.is_some() {
                         0xecc087
                     } else {
@@ -821,7 +821,8 @@ impl Desk {
                 .find(|(i, _)| Some(*i) != b.active)
                 .map(|(_, d)| d.path.clone());
             if b.other.is_none() {
-                b.notice = Some("Ouvre un deuxième fichier avec ⌘P pour partager la vue.".into())
+                let text = "Ouvre un deuxième fichier avec ⌘P pour partager la vue.";
+                b.notice = Some(shortcuts::hint(text).to_string())
             }
         }
         cx.notify()

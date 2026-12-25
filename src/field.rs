@@ -85,6 +85,9 @@ fn level(value: f32, radius2: f32) -> usize {
 // GPUI 0.2 keeps the last in-window position, even on MouseExited, and only
 // installs an AppKit tracking area on pop-ups. Read the actual window-relative
 // position on the frames we already draw. No global monitor or event interception.
+#[cfg(windows)]
+use native::pointer;
+#[cfg(target_os = "macos")]
 fn pointer(w: &Window) -> Option<Point<Pixels>> {
     let main = objc2::MainThreadMarker::new()?;
     let window = objc2_app_kit::NSApplication::sharedApplication(main).keyWindow()?;
@@ -169,7 +172,7 @@ fn paint(
         px(FONT),
         &[TextRun {
             len: RAMP.len(),
-            font: font("Menlo"),
+            font: font(sys::MONO),
             color: rgb(ICE).into(),
             background_color: None,
             underline: None,

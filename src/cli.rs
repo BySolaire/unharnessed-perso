@@ -2,6 +2,7 @@
 use crate::{
     access::Access,
     agent::{Input, Saved},
+    sys,
 };
 use serde_json::Value;
 use std::{
@@ -51,8 +52,12 @@ impl Drop for Link {
         let _ = self.child.wait();
     }
 }
+/// On Windows an app already gets the whole PATH of the user.
+#[cfg(windows)]
+static SHELL_PATH: LazyLock<Option<String>> = LazyLock::new(|| None);
 /// An app opened from the Finder gets a minimal PATH, without the user's tools
 /// such as `cargo` or `node`. Ask their login shell once.
+#[cfg(unix)]
 static SHELL_PATH: LazyLock<Option<String>> = LazyLock::new(|| {
     const MARK: &str = "__uh_path__";
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
@@ -84,16 +89,17 @@ static SHELL_PATH: LazyLock<Option<String>> = LazyLock::new(|| {
 pub fn warm_up() {
     thread::spawn(|| LazyLock::force(&SHELL_PATH).is_some());
 }
-pub fn search_path() -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let own = std::env::var("PATH").unwrap_or_default();
+pub fn search_path() -> std::ffi::OsString {
+    let own = std::env::var_os("PATH").unwrap_or_default();
     let shell = SHELL_PATH.as_deref().unwrap_or_default();
     let mut seen = std::collections::HashSet::new();
-    format!("{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:{shell}:{own}")
-        .split(':')
-        .filter(|p| !p.is_empty() && seen.insert(p.to_string()))
-        .collect::<Vec<_>>()
-        .join(":")
+    let paths = sys::tools()
+        .into_iter()
+        .chain(std::env::split_paths(shell))
+        .chain(std::env::split_paths(&own))
+        .filter(|p| !p.as_os_str().is_empty() && seen.insert(p.clone()));
+    // Only a folder with a separator in its name cannot be joined.
+    std::env::join_paths(paths).unwrap_or(own)
 }
 impl Link {
     pub fn open(mut command: Command, dir: &Path, reader: Sender<Input>) -> std::io::Result<Self> {

@@ -7,27 +7,12 @@ use alacritty_terminal::{
     term::{TermMode, cell::Flags, test::TermSize},
     vte::ansi::{Color, CursorShape, Processor},
 };
-use std::{
-    fs::File,
-    io::{self, Read, Write},
-    os::{
-        fd::{AsRawFd, FromRawFd},
-        unix::process::CommandExt,
-    },
-    process::Command,
-    sync::mpsc::{SyncSender, TryRecvError, sync_channel},
-};
+use std::sync::mpsc::{SyncSender, TryRecvError, sync_channel};
+#[cfg_attr(windows, path = "windows/pty.rs")]
+mod pty;
 #[derive(Clone, Copy, PartialEq)]
 struct Size(u16, u16);
 impl Size {
-    fn raw(self) -> libc::winsize {
-        libc::winsize {
-            ws_row: self.1,
-            ws_col: self.0,
-            ws_xpixel: 0,
-            ws_ypixel: 0,
-        }
-    }
     fn dims(self) -> TermSize {
         TermSize::new(self.0 as usize, self.1 as usize)
     }
@@ -44,116 +29,48 @@ impl EventListener for Sink {
         }
     }
 }
-fn shell(
-    root: PathBuf,
-    size: Size,
-    input: Receiver<Action>,
-    out: &SyncSender<Vec<u8>>,
-) -> io::Result<()> {
-    let (mut a, mut b) = (-1, -1);
-    let mut ws = size.raw();
-    // SAFETY: openpty writes two distinct owned descriptors and reads the winsize.
-    if unsafe {
-        libc::openpty(
-            &mut a,
-            &mut b,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            &mut ws,
-        )
-    } == -1
+#[derive(Debug, PartialEq)]
+enum Target {
+    App,
+    Paste,
+    Shell,
+}
+/// Who gets a key while the terminal has the focus. ⌘ never means anything to a
+/// shell. On Windows `Ctrl` does: the shell keeps `Ctrl` with a letter, and the
+/// app the rest, as well as the key that hides the terminal.
+fn target(key: &Keystroke, windows: bool) -> Target {
+    let (k, m) = (key.key.as_str(), key.modifiers);
+    if !windows {
+        return match k {
+            "v" if m.platform => Target::Paste,
+            _ if m.platform || m.control && k == "`" => Target::App,
+            _ => Target::Shell,
+        };
+    }
+    // AltGr is `Ctrl` and `Alt` together: it types a character.
+    let types = m.alt && key.key_char.is_some();
+    let toggle = shortcuts::LIST.iter().find(|s| s.id == "terminal");
+    let closes = m.alt && k == "f4";
+    if m.platform || closes || toggle.is_some_and(|s| shortcuts::key(s) == key.unparse()) {
+        Target::App
+    } else if !m.control || types {
+        Target::Shell
+    } else if k == "v" && !m.alt {
+        Target::Paste
+    } else if m.shift || m.alt || k.len() != 1 || !k.starts_with(|c: char| c.is_ascii_alphabetic())
     {
-        return Err(io::Error::last_os_error());
-    }
-    let (mut master, slave) = unsafe { (File::from_raw_fd(a), File::from_raw_fd(b)) };
-    for fd in [a, b] {
-        if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
-            return Err(io::Error::last_os_error());
+        match k {
+            "left" | "right" | "up" | "down" | "home" | "end" | "backspace" | "delete"
+            | "space"
+                if !m.shift && !m.alt =>
+            {
+                Target::Shell
+            }
+            _ => Target::App,
         }
+    } else {
+        Target::Shell
     }
-    if unsafe { libc::fcntl(a, libc::F_SETFL, libc::O_NONBLOCK) } < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let mut cmd = Command::new("/bin/zsh");
-    cmd.args(["-il"])
-        .current_dir(root)
-        .env("TERM", "xterm-256color")
-        .env("COLORTERM", "truecolor")
-        .env("TERM_PROGRAM", "Unharnessed Perso")
-        .stdin(slave.try_clone()?)
-        .stdout(slave.try_clone()?)
-        .stderr(slave);
-    // Executed between fork and exec: only async-signal-safe syscalls.
-    unsafe {
-        cmd.pre_exec(|| {
-            if libc::setsid() == -1 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-    let mut child = cmd.spawn()?;
-    drop(cmd);
-    let result = (|| -> io::Result<()> {
-        let mut buf = [0; 8192];
-        let mut bytes = vec![];
-        let mut pos = 0;
-        loop {
-            if pos == bytes.len() {
-                match input.try_recv() {
-                    Ok(Action::Size(sz)) => {
-                        let ws = sz.raw();
-                        unsafe {
-                            libc::ioctl(master.as_raw_fd(), libc::TIOCSWINSZ as _, &ws);
-                        }
-                    }
-                    Ok(Action::Text(t)) => {
-                        bytes = t.into_bytes();
-                        pos = 0
-                    }
-                    Err(TryRecvError::Disconnected) => break,
-                    Err(_) => (),
-                }
-            }
-            if pos < bytes.len() {
-                match master.write(&bytes[pos..]) {
-                    Ok(n) => pos += n,
-                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => (),
-                    Err(e) => return Err(e),
-                }
-            }
-            match master.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => {
-                    if out.send(buf[..n].to_vec()).is_err() {
-                        break;
-                    }
-                }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                    if child.try_wait()?.is_some() {
-                        break;
-                    }
-                    let mut poll = libc::pollfd {
-                        fd: a,
-                        events: libc::POLLIN,
-                        revents: 0,
-                    };
-                    unsafe {
-                        libc::poll(&mut poll, 1, 10);
-                    }
-                }
-                Err(e) if e.raw_os_error() == Some(libc::EIO) => break,
-                Err(e) => return Err(e),
-            }
-        }
-        Ok(())
-    })();
-    drop(master);
-    if child.try_wait()?.is_none() {
-        let _ = child.kill();
-    }
-    let _ = child.wait();
-    result
 }
 pub struct Terminal {
     grid: Term<Sink>,
@@ -174,7 +91,7 @@ impl Terminal {
         let (output, events) = sync_channel(24);
         let dim = Size(60, 12);
         std::thread::spawn(move || {
-            if let Err(e) = shell(root, dim, rx, &output) {
+            if let Err(e) = pty::shell(root, dim, rx, &output) {
                 let _ = output.send(format!("\r\n{e}\r\n").into_bytes());
             }
         });
@@ -216,13 +133,15 @@ impl Terminal {
     pub fn key(&mut self, key: &Keystroke, cx: &mut Context<Self>) -> bool {
         let k = key.key.as_str();
         let m = key.modifiers;
-        if (m.platform && k != "v") || (m.control && k == "`") {
-            return false;
-        }
+        let paste = match target(key, sys::WINDOWS) {
+            Target::App => return false,
+            Target::Paste => true,
+            Target::Shell => false,
+        };
         if self.ended {
             return true;
         }
-        let text = if m.platform {
+        let text = if paste {
             let Some(s) = cx.read_from_clipboard().and_then(|i| i.text()) else {
                 return true;
             };
@@ -237,7 +156,7 @@ impl Terminal {
             } else {
                 s.replace(['\n', '\r'], " ")
             }
-        } else if m.control && k.len() == 1 && k.is_ascii() {
+        } else if m.control && !m.alt && k.len() == 1 && k.is_ascii() {
             ((k.as_bytes()[0] & 31) as char).to_string()
         } else {
             match k {
@@ -274,7 +193,7 @@ impl Terminal {
         true
     }
     fn draw(&mut self, b: Bounds<Pixels>, w: &mut Window, cx: &mut App) {
-        let font = font("Menlo");
+        let font = font(sys::MONO);
         let run = TextRun {
             font,
             len: 1,
@@ -425,7 +344,7 @@ impl Render for Terminal {
                         } else if self.full {
                             "Saisie trop longue"
                         } else {
-                            "zsh"
+                            if sys::WINDOWS { "PowerShell" } else { "zsh" }
                         })
                         .text_color(rgb(if focused { ICE } else { 0xbababd }))
                         .flex_1(),
@@ -496,5 +415,38 @@ impl Desk {
         }
         c.dock.term_open = show;
         cx.notify()
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::{Target, target};
+    use gpui::{Keystroke, Modifiers};
+    fn key(control: bool, alt: bool, shift: bool, key: &str, typed: Option<&str>) -> Keystroke {
+        Keystroke {
+            modifiers: Modifiers {
+                control,
+                alt,
+                shift,
+                ..Default::default()
+            },
+            key: key.into(),
+            key_char: typed.map(Into::into),
+        }
+    }
+    #[test]
+    fn on_windows_the_shell_keeps_ctrl_and_a_letter() {
+        let to = |k| target(&k, true);
+        assert_eq!(to(key(true, false, false, "c", None)), Target::Shell);
+        assert_eq!(to(key(true, false, false, "w", None)), Target::Shell);
+        assert_eq!(to(key(false, false, false, "a", Some("a"))), Target::Shell);
+        assert_eq!(to(key(true, true, false, "à", Some("@"))), Target::Shell);
+        assert_eq!(to(key(true, false, false, "left", None)), Target::Shell);
+        assert_eq!(to(key(true, false, false, "v", None)), Target::Paste);
+        assert_eq!(to(key(true, false, true, "v", None)), Target::Paste);
+        assert_eq!(to(key(false, true, false, "f4", None)), Target::App);
+        assert_eq!(to(key(true, false, true, "b", None)), Target::App);
+        assert_eq!(to(key(true, false, false, "tab", None)), Target::App);
+        assert_eq!(to(key(true, false, false, "1", None)), Target::App);
+        assert_eq!(to(key(true, false, false, ",", None)), Target::App);
     }
 }

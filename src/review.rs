@@ -632,7 +632,7 @@ impl Desk {
                     .on_click(cx.listener(|s, _, w, cx| s.step_change(true, w, cx))),
             )
             .child(div().flex_1())
-            .when(!tiny, |d| d.child(label("⌥⌘↑ ↓").mr_2()))
+            .when(!tiny, |d| d.child(label(shortcuts::hint("⌥⌘↑ ↓")).mr_2()))
             .when(file.after.is_some() && !st.busy, |d| {
                 d.child(
                     icon_btn("Ouvrir", "external", DIM)
@@ -1218,7 +1218,7 @@ impl Preview {
         let d = row()
             .h(px(23.))
             .w(px(unit * count))
-            .font_family("Menlo")
+            .font_family(sys::MONO)
             .text_size(px(12.))
             .line_height(px(19.))
             .whitespace_nowrap()

@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 /// Only the empty part of the title strip initiates a drag. GPUI 0.2
 /// implements start_window_move on Linux, but not on macOS.
+#[cfg(target_os = "macos")]
 pub fn drag_area() -> Div {
     div()
         .h_full()
@@ -22,6 +23,55 @@ pub fn drag_area() -> Div {
                 window.performWindowDragWithEvent(&event)
             }
         })
+}
+/// Windows moves, enlarges and snaps the window itself.
+#[cfg(windows)]
+pub fn drag_area() -> Div {
+    div()
+        .h_full()
+        .flex_1()
+        .window_control_area(WindowControlArea::Drag)
+}
+/// Room taken by the buttons below.
+pub const CONTROLS: f32 = if sys::WINDOWS { 3. * 46. } else { 0. };
+/// Minimize, maximize and close. macOS draws its own, on the left.
+#[cfg(target_os = "macos")]
+pub fn controls(_: &Window) -> Option<Div> {
+    None
+}
+#[cfg(windows)]
+pub fn controls(w: &Window) -> Option<Div> {
+    use WindowControlArea::{Close, Max, Min};
+    let restore = w.is_maximized();
+    let all = [
+        ("window-min", Min, "\u{e921}"),
+        (
+            "window-max",
+            Max,
+            if restore { "\u{e923}" } else { "\u{e922}" },
+        ),
+        ("window-close", Close, "\u{e8bb}"),
+    ];
+    let buttons = all.into_iter().map(|(id, area, mark)| {
+        row()
+            .id(id)
+            .w(px(46.))
+            .h_full()
+            .justify_center()
+            .font_family("Segoe MDL2 Assets")
+            .text_size(px(10.))
+            .text_color(rgb(TEXT))
+            .hover(move |d| {
+                d.bg(if matches!(area, Close) {
+                    rgb(0xc42b1c)
+                } else {
+                    rgba(0xffffff17)
+                })
+            })
+            .window_control_area(area)
+            .child(mark)
+    });
+    Some(row().h_full().flex_shrink_0().children(buttons))
 }
 /// GPUI's flex children can be measured with an unbounded line width.
 /// Reserve the icon and the close target before shaping the caption.
@@ -236,14 +286,19 @@ impl Desk {
         m: look::Page,
         open: bool,
         width: f32,
+        controls: Option<Div>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let current = self.chats.get(self.index).filter(|c| !c.dormant);
         let offset = m.x.max(190.);
-        let mut lead = row().w(px(offset)).pl(px(87.)).flex_shrink_0().child(
-            ui::tinted_action("sidebar", "Projets  ⌘ B", if open { TEXT } else { DIM })
-                .on_click(cx.listener(|s, _, w, cx| s.toggle_nav(w, cx))),
-        );
+        let mut lead = row()
+            .w(px(offset))
+            .pl(px(if sys::WINDOWS { 10. } else { 87. }))
+            .flex_shrink_0()
+            .child(
+                ui::tinted_action("sidebar", "Projets  ⌘ B", if open { TEXT } else { DIM })
+                    .on_click(cx.listener(|s, _, w, cx| s.toggle_nav(w, cx))),
+            );
         if self.route.available(true) || self.route.available(false) {
             for back in [true, false] {
                 lead = lead.child(
@@ -265,9 +320,10 @@ impl Desk {
             .id("title-strip")
             .h(px(m.top))
             .flex_shrink_0()
-            .pr(px(12.))
+            .when(!sys::WINDOWS, |d| d.pr(px(12.)))
             .child(lead.child(drag_area()));
-        let room = (width - offset - if current.is_some() { 198. } else { 112. }).max(100.);
+        let tools = if current.is_some() { 198. } else { 112. };
+        let room = (width - offset - tools - CONTROLS).max(100.);
         let range = portion(
             self.tabs.len(),
             self.tabs.iter().position(|&i| i == self.index),
@@ -323,7 +379,7 @@ impl Desk {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |s, e: &MouseDownEvent, w, cx| {
-                        if e.modifiers.control {
+                        if sys::context_click(&e.modifiers) {
                             s.context(i, e.position, w, cx)
                         }
                     }),
@@ -375,7 +431,7 @@ impl Desk {
                             cx.new(|_| Lift(drag_title.clone(), tab_w))
                         })
                         .on_click(cx.listener(move |s, e: &ClickEvent, w, cx| {
-                            if !e.modifiers().control && !s.composing(cx) {
+                            if !sys::context_click(&e.modifiers()) && !s.composing(cx) {
                                 s.activate(i, w, cx)
                             }
                         })),
@@ -459,7 +515,7 @@ impl Desk {
                     })),
                 );
         }
-        bar
+        bar.children(controls)
     }
 }
 #[cfg(test)]

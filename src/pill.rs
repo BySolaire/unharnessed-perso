@@ -130,13 +130,7 @@ pub fn limit(reason: &str, now: u64) -> Option<Limit> {
 }
 /// `11:09`, with the day when it is not today.
 fn clock(at: u64) -> String {
-    let local = |t: u64| {
-        let t = t as libc::time_t;
-        let mut tm = std::mem::MaybeUninit::uninit();
-        // SAFETY: localtime_r writes to the caller's own tm and returns null on failure.
-        unsafe { libc::localtime_r(&t, tm.as_mut_ptr()).as_ref().copied() }
-    };
-    let (Some(t), Some(today)) = (local(at), local(now())) else {
+    let (Some(t), Some(today)) = (sys::local(at), sys::local(now())) else {
         return String::new();
     };
     let hour = format!("{:02}:{:02}", t.tm_hour, t.tm_min);

@@ -19,7 +19,12 @@ pub enum Access {
 }
 const AMBER: u32 = 0xf2a55c;
 impl Access {
-    pub const ALL: [Self; 3] = [Self::Read, Self::Project, Self::Full];
+    /// Windows has no equivalent of the sandbox of macOS: only offer what holds.
+    pub const ALL: &[Self] = if sys::WINDOWS {
+        &[Self::Full]
+    } else {
+        &[Self::Read, Self::Project, Self::Full]
+    };
     pub fn label(self) -> &'static str {
         match self {
             Self::Read => "Lecture seule",
@@ -101,11 +106,13 @@ impl Access {
     /// The command that starts the CLI under this access.
     pub fn command(self, binary: &Path, dir: &Path) -> Result<Command, &'static str> {
         if self == Self::Full {
-            return Ok(Command::new(binary));
+            return Ok(sys::command(binary));
+        }
+        if !Self::ALL.contains(&self) {
+            return Err("Accès limité indisponible sous Windows · choisis Accès complet");
         }
         // Never start without the limit that is shown on screen.
-        let home = std::env::var_os("HOME").map(PathBuf::from);
-        let home = home.ok_or("Accès limité impossible · dossier personnel introuvable")?;
+        let home = sys::home().ok_or("Accès limité impossible · dossier personnel introuvable")?;
         let folders = self.folders(dir, &home);
         let mut c = Command::new("/usr/bin/sandbox-exec");
         c.arg("-p").arg(self.profile(&folders));
@@ -233,7 +240,7 @@ impl Desk {
     }
     fn access_choices(&self, c: &Chat, cx: &mut Context<Self>) -> AnyElement {
         let now = c.meta.access;
-        let rows = Access::ALL.into_iter().enumerate().map(|(i, a)| {
+        let rows = Access::ALL.iter().copied().enumerate().map(|(i, a)| {
             row()
                 .id(("access", i))
                 .h(px(48.))
@@ -263,7 +270,9 @@ impl Desk {
                 .when(a == now, |d| d.child(ui::glyph("check", 14., look::SOFT)))
                 .on_click(cx.listener(move |s, _, w, cx| s.choose_access(a, w, cx)))
         });
-        let note = if matches!(c.status, "Prêt" | "Déconnecté") {
+        let note = if sys::WINDOWS {
+            "Les accès limités reposent sur macOS · indisponibles ici"
+        } else if matches!(c.status, "Prêt" | "Déconnecté") {
             "L’agent redémarre · ses tâches de fond s’arrêtent"
         } else {
             "Appliqué à la fin du tour · arrête les tâches de fond"
@@ -291,6 +300,18 @@ impl Desk {
 mod tests {
     use super::Access;
     use std::{fs, path::Path};
+    #[cfg(windows)]
+    #[test]
+    fn a_limit_that_cannot_hold_never_starts() {
+        for access in [Access::Read, Access::Project] {
+            assert!(
+                access
+                    .command(Path::new("cli.exe"), Path::new("."))
+                    .is_err()
+            );
+        }
+    }
+    #[cfg(target_os = "macos")]
     fn writes(access: Access, dir: &Path, target: &Path) -> bool {
         let mut c = access.command(Path::new("/usr/bin/touch"), dir).unwrap();
         let ok = c.arg(target).output().unwrap().status.success();
@@ -298,6 +319,7 @@ mod tests {
         let _ = fs::remove_file(target);
         ok
     }
+    #[cfg(target_os = "macos")]
     #[test]
     fn macos_enforces_each_access() {
         // macOS refuses a sandbox inside another one, such as a limited agent.

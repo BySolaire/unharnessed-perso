@@ -1,7 +1,7 @@
 //! What the project card shows: folder, branch, uncommitted lines and context.
 //! Everything is read from Git and from the CLI; nothing is estimated here.
 use super::*;
-use std::{path::Path, process::Command};
+use std::path::Path;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
@@ -13,7 +13,7 @@ pub struct Facts {
     pub files: usize,
 }
 fn git(root: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("/usr/bin/git")
+    let out = sys::command(sys::git())
         .arg("-C")
         .arg(root)
         // Reading must never lock or refresh the user's index.
@@ -124,7 +124,16 @@ impl Desk {
                         ui::square("open-finder", "external")
                             .size(px(24.))
                             .rounded(px(7.))
-                            .tooltip(|_, cx| cx.new(|_| ui::Tip("Ouvrir dans le Finder")).into())
+                            .tooltip(|_, cx| {
+                                cx.new(|_| {
+                                    ui::Tip(if sys::WINDOWS {
+                                        "Ouvrir dans l’Explorateur"
+                                    } else {
+                                        "Ouvrir dans le Finder"
+                                    })
+                                })
+                                .into()
+                            })
                             .on_click(cx.listener(move |_, _, _, cx| cx.open_with_system(&path))),
                     ),
             )
@@ -240,7 +249,7 @@ mod tests {
         assert!(!read(d.path()).repository);
         let git = |args: &[&str]| {
             let id = ["-c", "user.name=t", "-c", "user.email=t@t.fr"];
-            let ok = std::process::Command::new("git")
+            let ok = crate::sys::command(crate::sys::git())
                 .arg("-C")
                 .arg(d.path())
                 .args(id)

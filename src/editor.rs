@@ -294,7 +294,7 @@ impl TextInput {
         _window.focus(&self.focus_handle);
         if event.click_count == 1
             && !event.modifiers.shift
-            && let Some(url) = self.address_at(event.position, event.modifiers.platform)
+            && let Some(url) = self.address_at(event.position, event.modifiers.secondary())
         {
             self.is_selecting = false;
             links::open(&url, cx);
@@ -376,7 +376,7 @@ impl TextInput {
         }
     }
 
-    /// The address under the mouse: its logo, or all of it with ⌘.
+    /// The address under the mouse: its logo, or all of it with ⌘ (Ctrl on Windows).
     fn address_at(&self, mouse: Point<Pixels>, all: bool) -> Option<String> {
         let height = px(LINE);
         self.links().into_iter().find_map(|r| {
@@ -1333,6 +1333,7 @@ pub fn field(cx: &mut App, hint: &'static str, text: String, select: bool) -> En
     })
 }
 pub fn bind(cx: &mut App) {
+    #[cfg(not(windows))]
     cx.bind_keys([
         KeyBinding::new("cmd-left", LineStart, Some("TextInput")),
         KeyBinding::new("shift-cmd-left", SelectLineStart, Some("TextInput")),
@@ -1346,6 +1347,23 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("shift-cmd-up", SelectDocumentTop, Some("TextInput")),
         KeyBinding::new("cmd-down", DocumentEnd, Some("TextInput")),
         KeyBinding::new("shift-cmd-down", SelectDocumentEnd, Some("TextInput")),
+        KeyBinding::new("ctrl-cmd-space", ShowCharacterPalette, None),
+    ]);
+    #[cfg(windows)]
+    cx.bind_keys([
+        KeyBinding::new("shift-home", SelectLineStart, Some("TextInput")),
+        KeyBinding::new("shift-end", SelectLineEnd, Some("TextInput")),
+        KeyBinding::new("ctrl-left", WordLeft, Some("TextInput")),
+        KeyBinding::new("ctrl-shift-left", SelectWordLeft, Some("TextInput")),
+        KeyBinding::new("ctrl-right", WordRight, Some("TextInput")),
+        KeyBinding::new("ctrl-shift-right", SelectWordRight, Some("TextInput")),
+        KeyBinding::new("ctrl-home", DocumentTop, Some("TextInput")),
+        KeyBinding::new("ctrl-shift-home", SelectDocumentTop, Some("TextInput")),
+        KeyBinding::new("ctrl-end", DocumentEnd, Some("TextInput")),
+        KeyBinding::new("ctrl-shift-end", SelectDocumentEnd, Some("TextInput")),
+        KeyBinding::new("ctrl-y", Redo, None),
+    ]);
+    cx.bind_keys([
         KeyBinding::new("shift-enter", Newline, None),
         KeyBinding::new("up", Up, None),
         KeyBinding::new("shift-up", SelectUp, None),
@@ -1357,15 +1375,14 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("right", Right, None),
         KeyBinding::new("shift-left", SelectLeft, None),
         KeyBinding::new("shift-right", SelectRight, None),
-        KeyBinding::new("cmd-z", Undo, None),
-        KeyBinding::new("cmd-shift-z", Redo, None),
-        KeyBinding::new("cmd-a", SelectAll, None),
-        KeyBinding::new("cmd-v", Paste, None),
-        KeyBinding::new("cmd-c", Copy, None),
-        KeyBinding::new("cmd-x", Cut, None),
+        crate::shortcuts::on("cmd-z", Undo, None),
+        crate::shortcuts::on("cmd-shift-z", Redo, None),
+        crate::shortcuts::on("cmd-a", SelectAll, None),
+        crate::shortcuts::on("cmd-v", Paste, None),
+        crate::shortcuts::on("cmd-c", Copy, None),
+        crate::shortcuts::on("cmd-x", Cut, None),
         KeyBinding::new("home", Home, None),
         KeyBinding::new("end", End, None),
-        KeyBinding::new("ctrl-cmd-space", ShowCharacterPalette, None),
     ]);
 }
 impl TextInput {

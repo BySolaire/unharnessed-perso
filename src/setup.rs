@@ -1,7 +1,13 @@
 //! Local setup. Checking a path never launches the executable.
 use super::*;
-use std::{os::unix::fs::PermissionsExt, path::Path};
+use std::path::Path;
+#[cfg(windows)]
 fn executable(p: &Path) -> bool {
+    p.is_absolute() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) && p.is_file()
+}
+#[cfg(unix)]
+fn executable(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
     p.is_absolute()
         && p.metadata()
             .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -21,18 +27,11 @@ pub fn binary() -> Option<PathBuf> {
     {
         return executable(&bin).then_some(bin);
     }
-    find("unharnessed")
+    find(sys::CLI)
 }
 /// Usual install folders, then PATH. A Finder launch has a very short PATH.
 pub fn find(name: &str) -> Option<PathBuf> {
-    let mut paths = vec![];
-    if let Some(h) = std::env::var_os("HOME") {
-        paths.push(PathBuf::from(h).join(".local/bin"))
-    }
-    paths.extend([
-        PathBuf::from("/opt/homebrew/bin"),
-        PathBuf::from("/usr/local/bin"),
-    ]);
+    let mut paths = sys::tools();
     if let Some(p) = std::env::var_os("PATH") {
         paths.extend(std::env::split_paths(&p))
     }
@@ -41,9 +40,18 @@ pub fn find(name: &str) -> Option<PathBuf> {
         .map(|p| p.join(name))
         .find(|p| executable(p))
 }
+fn named(p: &Path) -> bool {
+    p.file_name().is_some_and(|n| {
+        if sys::WINDOWS {
+            n.eq_ignore_ascii_case(sys::CLI)
+        } else {
+            n == sys::CLI
+        }
+    })
+}
 fn remember(p: &Path) -> Result<(), String> {
-    if !executable(p) || p.file_name() != Some(std::ffi::OsStr::new("unharnessed")) {
-        return Err("Choisis un exécutable nommé unharnessed.".into());
+    if !executable(p) || !named(p) {
+        return Err(format!("Choisis un exécutable nommé {}.", sys::CLI));
     }
     let file = config().ok_or("Dossier indisponible")?;
     workspace::atomic(&file, &serde_json::to_vec(p).map_err(|e| e.to_string())?)
@@ -68,7 +76,7 @@ impl Desk {
             prompt: Some("Choisir le CLI".into()),
         });
         cx.spawn_in(w,async move|desk,cx|{let res=response.await;let _=desk.update_in(cx,|s,w,cx|{s.choosing=false;cx.notify();let Ok(Ok(Some(files)))=res else{return};let Some(p)=files.first().cloned()else{return};
-            if !executable(&p)||p.file_name()!=Some(std::ffi::OsStr::new("unharnessed")){s.setup_note=Some("Sélectionne le fichier exécutable unharnessed.".into());return}
+            if !executable(&p)||!named(&p){s.setup_note=Some(format!("Sélectionne le fichier exécutable {}.",sys::CLI));return}
             let answer=w.prompt(PromptLevel::Warning,"Utiliser cet exécutable de confiance ?",Some(&format!("{}\nLe CLI pourra lire et modifier les projets ouverts. Les sessions déjà lancées ne changent pas.",p.display())),&[PromptButton::cancel("Annuler"),PromptButton::new("Utiliser")],cx);
             cx.spawn(async move|desk,cx|{if answer.await==Ok(1){let _=desk.update(cx,|s,cx|{s.setup_note=Some(remember(&p).err().unwrap_or_else(||"CLI enregistré pour les prochaines sessions.".into()));s.cli=binary();cx.notify()});}}).detach();
         });}).detach()
@@ -86,7 +94,7 @@ impl Desk {
             .child(row().child(label("Les identifiants sont gérés par le CLI.").flex_1()).when(cli.is_some(),|d|d.child(icon_btn("Réglages","adjust",ICE).on_click(cx.listener(|s,_,w,cx|s.toggle_settings(w,cx))))))
             .child(label("03   ·   PROJET DE CONFIANCE").text_color(rgb(ICE)))
             .child(label("L’agent et le terminal peuvent modifier les fichiers et exécuter des commandes. Pour isoler deux tâches, crée un worktree par branche."))
-            .child(row().gap_2().child(label("⌘ P   Fichier     ⇧ ⌘ F   Texte     ⇧ ⌘ M   Agents").flex_1()).when(cli.is_some(),|d|d.child(icon_btn("Ouvrir un projet","folder",ICE).on_click(cx.listener(|s,_,w,cx|{s.close_overlay(w,cx);s.open(&OpenProject,w,cx)})))));
+            .child(row().gap_2().child(label(shortcuts::hint("⌘ P   Fichier     ⇧ ⌘ F   Texte     ⇧ ⌘ M   Agents")).flex_1()).when(cli.is_some(),|d|d.child(icon_btn("Ouvrir un projet","folder",ICE).on_click(cx.listener(|s,_,w,cx|{s.close_overlay(w,cx);s.open(&OpenProject,w,cx)})))));
         if cfg!(feature = "sparkle") {
             panel =
                 panel.child(btn("Vérifier les mises à jour…").on_click(|_, _, _| check_updates()))

@@ -1,13 +1,32 @@
 //! Speak instead of typing. Words arrive in the draft while you talk; nothing is
 //! sent by itself.
 use super::*;
+#[cfg(windows)]
+use absent::*;
 use std::{ffi::CStr, os::raw::c_char};
+#[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn dt_available() -> i32;
     fn dt_start();
     fn dt_finish();
     fn dt_cancel();
     fn dt_poll(text: *mut c_char, size: i32, volume: *mut f32) -> i32;
+}
+/// Windows has its own dictation: this app only opens it, and hears nothing.
+#[cfg(windows)]
+mod absent {
+    use super::c_char;
+    pub unsafe fn dt_available() -> i32 {
+        0
+    }
+    pub unsafe fn dt_start() {
+        crate::native::dictate()
+    }
+    pub unsafe fn dt_finish() {}
+    pub unsafe fn dt_cancel() {}
+    pub unsafe fn dt_poll(_: *mut c_char, _: i32, _: *mut f32) -> i32 {
+        0
+    }
 }
 const BARS: usize = 34;
 pub struct Session {
@@ -64,6 +83,11 @@ impl Desk {
         else {
             return;
         };
+        if sys::WINDOWS {
+            w.focus(&c.editor.focus_handle(cx));
+            unsafe { dt_start() }
+            return;
+        }
         // SAFETY: reads the main bundle only.
         if unsafe { dt_available() } == 0 {
             c.draft.error =

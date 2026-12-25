@@ -2,11 +2,13 @@
 //! of their site. `https://` gives its place to the logo; what is copied, sent
 //! or opened is always the full address.
 use super::*;
+#[cfg(target_os = "macos")]
+use std::process::Command;
 use std::{
     collections::HashMap,
     io::Read,
     ops::Range,
-    process::{Command, Stdio},
+    process::Stdio,
     sync::{
         Arc, LazyLock, Mutex,
         atomic::{AtomicBool, Ordering::Relaxed},
@@ -171,9 +173,51 @@ fn site(host: &str, ask: bool) -> Site {
     sites.insert(host.into(), state.clone());
     state
 }
+/// Both systems ship it.
+fn curl() -> PathBuf {
+    if !sys::WINDOWS {
+        return "/usr/bin/curl".into();
+    }
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    PathBuf::from(root).join("System32").join("curl.exe")
+}
+/// Any icon format in, one small PNG out: it is all the app keeps.
+#[cfg(target_os = "macos")]
+fn convert(from: &std::path::Path, to: &std::path::Path) -> bool {
+    Command::new("/usr/bin/sips")
+        .args(["-s", "format", "png", "-Z", "32"])
+        .arg(from)
+        .arg("--out")
+        .arg(to)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+#[cfg(windows)]
+fn convert(from: &std::path::Path, to: &std::path::Path) -> bool {
+    let open = || {
+        let mut reader = image::ImageReader::open(from)
+            .ok()?
+            .with_guessed_format()
+            .ok()?;
+        // The file comes from the web: a tiny one may announce a huge picture.
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(4096);
+        limits.max_image_height = Some(4096);
+        limits.max_alloc = Some(96 * 1024 * 1024);
+        reader.limits(limits);
+        reader.decode().ok()
+    };
+    open().is_some_and(|i| {
+        let small = i.thumbnail(32, 32);
+        small.save_with_format(to, image::ImageFormat::Png).is_ok()
+    })
+}
 /// Read from the site itself, without cookies, and never through a third party.
 fn get(url: &str, cap: u64) -> Option<(Vec<u8>, String)> {
-    let mut child = Command::new("/usr/bin/curl")
+    let mut child = sys::command(curl())
         .args([
             "-q",
             "-fsSL",
@@ -183,7 +227,14 @@ fn get(url: &str, cap: u64) -> Option<(Vec<u8>, String)> {
             "=https",
         ])
         .args(["--max-redirs", "5", "--max-time", "8"])
-        .args(["-A", "Mozilla/5.0 (Macintosh)"])
+        .args([
+            "-A",
+            if sys::WINDOWS {
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+            } else {
+                "Mozilla/5.0 (Macintosh)"
+            },
+        ])
         .args(["-w", "%{stderr}%{url_effective}", "--url", url])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -280,18 +331,7 @@ fn fetch(name: &str) -> Option<PathBuf> {
         let work = tempfile::tempdir_in(&folder).ok()?;
         let (from, to) = (work.path().join("icon"), work.path().join("icon.png"));
         std::fs::write(&from, raw).ok()?;
-        // macOS reads every icon format; one small PNG is all the app keeps.
-        let ok = Command::new("/usr/bin/sips")
-            .args(["-s", "format", "png", "-Z", "32"])
-            .arg(&from)
-            .arg("--out")
-            .arg(&to)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success());
-        (ok && std::fs::rename(&to, &target).is_ok()).then(|| target.clone())
+        (convert(&from, &to) && std::fs::rename(&to, &target).is_ok()).then(|| target.clone())
     })
 }
 #[derive(Clone)]

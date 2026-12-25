@@ -508,7 +508,7 @@ pub fn render(src: &str, index: usize, c: &Chat, short: bool, cx: &mut Context<D
                         .whitespace_nowrap()
                         .px_3()
                         .py(px(if short { 8. } else { 12. }))
-                        .font_family("Menlo")
+                        .font_family(sys::MONO)
                         .text_size(px(13. * scale))
                         .line_height(px((20. * scale).round()))
                         .child(text),
