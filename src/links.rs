@@ -174,7 +174,7 @@ fn site(host: &str, ask: bool) -> Site {
     state
 }
 /// Both systems ship it.
-fn curl() -> PathBuf {
+pub fn curl() -> PathBuf {
     if !sys::WINDOWS {
         return "/usr/bin/curl".into();
     }

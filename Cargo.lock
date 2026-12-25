@@ -437,7 +437,7 @@ dependencies = [
 
 [[package]]
 name = "atelier-perso"
-version = "2.13.0"
+version = "2.14.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.22.1",
@@ -450,6 +450,7 @@ dependencies = [
  "objc2-foundation",
  "pulldown-cmark",
  "raw-window-handle",
+ "ring",
  "serde",
  "serde_json",
  "similar",

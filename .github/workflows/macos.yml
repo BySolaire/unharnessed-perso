@@ -18,7 +18,7 @@ jobs:
       matrix:
         machine: [macos-26, xcode-27]
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal && rustup default stable
@@ -37,6 +37,10 @@ jobs:
       - name: First launch
         if: ${{ !cancelled() }}
         run: bash scripts/essai-macos.sh
+      # Builds an older version with a test key: the files above stay as they are.
+      - name: Update
+        if: ${{ !cancelled() }}
+        run: bash scripts/essai-maj-macos.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

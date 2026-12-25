@@ -9,10 +9,11 @@ use windows::{
         ViewManagement::UISettings,
     },
     Win32::{
-        Foundation::{HWND, POINT},
+        Foundation::{CloseHandle, HWND, POINT},
         Graphics::Gdi::ScreenToClient,
         System::{
             Registry::{HKEY_CURRENT_USER, REG_SZ, RegSetKeyValueW},
+            Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
             WinRT::{RO_INIT_MULTITHREADED, RoInitialize},
         },
         UI::{
@@ -23,6 +24,7 @@ use windows::{
             Shell::SetCurrentProcessExplicitAppUserModelID,
             WindowsAndMessaging::{
                 FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO, FlashWindowEx, GetCursorPos,
+                GetSystemMetrics, SM_SHUTTINGDOWN,
             },
         },
     },
@@ -44,6 +46,24 @@ pub fn opened(w: &Window) {
         WINDOW.store(h.0 as isize, Ordering::Relaxed);
     }
     let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(ID) };
+    // The installer waits until this name is gone: it lives as long as the process.
+    let _ = unsafe { CreateMutexW(None, false, w!("UnharnessedPersoApp")) };
+}
+/// Whether an installer of this app is at work.
+pub fn setup_running() -> bool {
+    // SAFETY: a constant name; the handle is closed at once.
+    unsafe {
+        OpenMutexW(
+            SYNCHRONIZATION_SYNCHRONIZE,
+            false,
+            w!("UnharnessedPersoSetup"),
+        )
+        .is_ok_and(|h| CloseHandle(h).is_ok())
+    }
+}
+/// Windows is shutting down or signing out: no time to install anything.
+pub fn closing_session() -> bool {
+    unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) != 0 }
 }
 /// Flash the taskbar button until the window comes back to the front.
 pub fn attention() {

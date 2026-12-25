@@ -618,6 +618,7 @@ impl Desk {
             .when_some(self.store.warning, |d, msg| {
                 d.child(label(msg).text_color(rgb(0xffabab)).p_2())
             })
+            .children(self.update_button(cx))
             .child(
                 row()
                     .h(px(36.))

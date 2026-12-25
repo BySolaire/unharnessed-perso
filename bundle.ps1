@@ -14,7 +14,8 @@ if (-not $env:GPUI_FXC_PATH) {
   if (-not $fxc) { throw 'fxc.exe introuvable : installe le SDK Windows' }
   $env:GPUI_FXC_PATH = $fxc.FullName
 }
-cargo build --locked --release --target $target
+$features = if ($env:UH_FEATURES) { @('--features', $env:UH_FEATURES) } else { @() }
+cargo build --locked --release --target $target @features
 if ($LASTEXITCODE -ne 0) { throw 'La compilation a échoué' }
 
 $name = "Unharnessed-Perso-$version-windows-x64"

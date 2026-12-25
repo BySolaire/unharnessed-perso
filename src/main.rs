@@ -64,6 +64,7 @@ mod threads;
 mod timeline;
 mod turn;
 mod ui;
+mod update;
 mod workspace;
 use agent::{Agent, Event, Input};
 use gpui::{prelude::*, *};
@@ -473,6 +474,9 @@ struct Desk {
     by_status: bool,
     field_paused: bool,
     tour: Option<glacier::Tour>,
+    /// The button was pressed while an agent was at work.
+    updating: bool,
+    auto_update: bool,
     cli: Option<PathBuf>,
     setup_note: Option<String>,
     notify: bool,
@@ -1187,6 +1191,7 @@ impl Render for Desk {
             self.models = None;
         }
         self.return_to_tour(w, cx);
+        self.update_when_idle(w, cx);
         if self.settings.is_some() {
             return self.settings_page(w, cx);
         }
@@ -1780,6 +1785,12 @@ fn bind_all(cx: &mut App) {
     }
 }
 fn main() {
+    // Opened by hand while its own update is being written: it opens by itself after.
+    #[cfg(windows)]
+    if native::setup_running() {
+        let _ = std::fs::write(std::env::temp_dir().join("uh-perso-reopen"), "");
+        return;
+    }
     Application::new().with_assets(ui::Assets).run(|cx| {
         motion::preferences();
         let _ = cx.text_system().add_fonts(vec![
@@ -1793,6 +1804,12 @@ fn main() {
         preferences::accounts::check();
         bind_all(cx);
 
+        // After everything has been saved, and even when the window is gone.
+        cx.on_app_quit(|_| {
+            update::finish();
+            async {}
+        })
+        .detach();
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {
                 cx.quit()
@@ -1948,6 +1965,7 @@ fn main() {
                                     dirty |=
                                         s.settings_tick() | s.poll_origins() | links::arrived();
                                     dirty |= engine::changed() | preferences::accounts::changed();
+                                    dirty |= update::changed();
                                     dirty |= s.poll_voice(cx);
                                     let warn = s.store.warning;
                                     s.persist(cx, false);
@@ -2026,6 +2044,8 @@ fn main() {
                         by_status: false,
                         field_paused: false,
                         tour: None,
+                        updating: false,
+                        auto_update: true,
                         cli: setup::binary(),
                         setup_note: None,
                         notify: false,
@@ -2056,6 +2076,7 @@ fn main() {
                     #[cfg(debug_assertions)]
                     demo::start(w, cx);
                     desk.initial_tour();
+                    update::start(desk.auto_update);
                     if desk.tour.is_none() && desk.index == usize::MAX {
                         w.focus(&desk.welcome.focus_handle(cx));
                     }

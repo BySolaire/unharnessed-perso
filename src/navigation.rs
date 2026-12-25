@@ -101,6 +101,7 @@ enum Command {
     Inspect,
     Peek,
     Material,
+    Update,
     History,
     Open,
     New,
@@ -688,6 +689,9 @@ impl Desk {
                     "layers",
                 ));
             }
+            if let Some(text) = self.update_command() {
+                choices.push(Choice::new(Update, text, "", "refresh6"));
+            }
             choices.push(Choice::new(Preferences, "Réglages", "⌘ ,", "adjust"));
             choices.push(Choice::new(Home, "Accueil", "", "home"));
             choices.push(Choice::new(
@@ -873,6 +877,7 @@ impl Desk {
             Terminal => self.toggle_term(w, cx),
             Inspect => self.show_review(w, cx),
             Peek => self.toggle_peek(w, cx),
+            Update => self.update_now(w, cx),
             Material => self.style_mat = !self.style_mat,
             ToChat => self.focus_chat(w, cx),
             History => self.show_history(w, cx),

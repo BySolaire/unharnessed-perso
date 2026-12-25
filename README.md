@@ -1,6 +1,6 @@
 # Unharnessed Perso
 
-Application native (Rust et GPUI) pour macOS et Windows, au service de l’agent [Unharnessed](https://github.com/unharnessed-agent/Unharnessed) : conversations, fichiers, terminal et revue Git au même endroit. Version 2.13.0 (build 36).
+Application native (Rust et GPUI) pour macOS et Windows, au service de l’agent [Unharnessed](https://github.com/unharnessed-agent/Unharnessed) : conversations, fichiers, terminal et revue Git au même endroit. Version 2.14.0 (build 37).
 
 **Projet personnel et non officiel**, sans affiliation avec Unharnessed. Préversion de test, open source sous [licence MIT](LICENSE), comme le projet d’origine.
 
@@ -14,6 +14,8 @@ Tout est inclus : l’app, le CLI Unharnessed et ce qu’il lui faut. [Télécha
 Au premier lancement, l’app prépare son propre Python en arrière-plan. Il faut Internet cette fois-là, et environ 500 Mo de disque. Tu peux déjà te servir de l’app pendant ce temps.
 
 Il te faut un compte chez un fournisseur (Claude, ChatGPT, Gemini, Copilot, Grok…), une clé API ou un modèle local. Git est facultatif : il sert à la revue des changements et aux branches.
+
+**Mises à jour** : à partir de la 2.14.0, l’app les télécharge en arrière-plan et affiche **Mettre à jour**. Sans clic, elle les installe quand tu la quittes. Détails dans le [guide](GUIDE.md#2140--mises-à-jour-intégrées).
 
 Le CLI exécute ses commandes sans demander d’autorisation, avec tes droits. Ouvre uniquement des projets de confiance.
 
@@ -86,15 +88,15 @@ cargo fmt --check
 cargo check --locked
 cargo test --locked
 bash bundle.sh
-(cd dist/2.13.0 && shasum -a 256 -c *.sha256)
-open "dist/2.13.0/Unharnessed Perso.app"
+(cd dist/2.14.0 && shasum -a 256 -c *.sha256)
+open "dist/2.14.0/Unharnessed Perso.app"
 ```
 
-Si une version précédente est encore ouverte, quitte-la normalement avant de lancer la 2.13.0. Les deux utilisent le même espace Perso, protégé par un verrou.
+Si une version précédente est encore ouverte, quitte-la normalement avant de lancer la 2.14.0. Les deux utilisent le même espace Perso, protégé par un verrou.
 
-L’app, le ZIP et le DMG sont produits dans `dist/2.13.0/`. Signature ad hoc uniquement, sans notarisation, publication ni mise à jour automatique. Le script refuse les options de distribution publique.
+L’app, le ZIP et le DMG sont produits dans `dist/2.14.0/`. Signature ad hoc uniquement, sans notarisation. Une version compilée ainsi se met à jour comme les autres ; la version de dev, jamais. `scripts/publier.sh` signe et publie les fichiers que GitHub a fabriqués et essayés.
 
-Validation du build 36 : tests locaux, puis installation et premier lancement sur un Mac et un PC neufs (`.github/workflows`). Le build 35 a aussi passé un essai réel avec deux rôles Unharnessed (Claude et GPT) : modèle imposé, reprise de session et réglages par défaut inchangés. Il n’est jamais lancé par défaut : `cargo test live -- --ignored --nocapture`.
+Validation du build 37 : tests locaux, puis installation, premier lancement et mise à jour sur un Mac et un PC neufs (`.github/workflows`). Le build 35 a aussi passé un essai réel avec deux rôles Unharnessed (Claude et GPT) : modèle imposé, reprise de session et réglages par défaut inchangés. Il n’est jamais lancé par défaut : `cargo test live -- --ignored --nocapture`.
 
 ## Développer depuis l’app
 

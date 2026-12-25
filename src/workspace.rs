@@ -79,6 +79,9 @@ pub struct Snapshot {
     pub field_paused: bool,
     #[serde(default)]
     pub mat: bool,
+    /// Set when new versions must not be looked up.
+    #[serde(default)]
+    pub no_updates: bool,
     #[serde(default)]
     pub essential: bool,
 }
@@ -100,6 +103,7 @@ impl Default for Snapshot {
             threads: false,
             access: Default::default(),
             field_paused: false,
+            no_updates: false,
             mat: false,
             essential: true,
         }
@@ -379,6 +383,7 @@ impl Desk {
             threads: true,
             access: self.access,
             field_paused: self.field_paused,
+            no_updates: !self.auto_update,
             mat: self.style_mat,
             essential: true,
         };
@@ -419,6 +424,7 @@ impl Desk {
     pub fn restore(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
         self.by_status = snapshot.by_status && snapshot.threads;
         self.field_paused = snapshot.field_paused;
+        self.auto_update = !snapshot.no_updates;
         self.style_mat = snapshot.mat;
         self.left = if !snapshot.essential && snapshot.left == 248. {
             204.

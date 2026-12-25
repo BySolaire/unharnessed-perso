@@ -370,7 +370,7 @@ impl Desk {
         })
         .detach()
     }
-    fn closing_blocked(&self) -> bool {
+    pub fn closing_blocked(&self) -> bool {
         self.settings
             .as_ref()
             .is_some_and(preferences::Panel::editing)
@@ -439,6 +439,9 @@ impl Desk {
             let result = answer.await;
             let _ = desk.update(cx, |s, cx| {
                 s.confirming = false;
+                if result != Ok(1) {
+                    Self::update_later()
+                }
                 if result == Ok(1) && !s.closing_blocked() {
                     s.persist(cx, true);
                     if failed || s.store.warning.is_none() {

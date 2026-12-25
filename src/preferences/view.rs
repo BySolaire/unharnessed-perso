@@ -211,6 +211,40 @@ impl Desk {
                     ),
             );
         }
+        let found = update::status();
+        let state = match found.stage {
+            _ if !update::able() => "Version de développement".into(),
+            update::Stage::Loading => "Recherche en cours…".into(),
+            update::Stage::Ready => format!("Version {} prête à installer", found.version),
+            update::Stage::Manual => format!("Version {} à télécharger", found.version),
+            _ => concat!("Version ", env!("CARGO_PKG_VERSION")).to_owned(),
+        };
+        let idle = matches!(found.stage, update::Stage::Idle | update::Stage::Fresh);
+        body = body.child(section("Mises à jour")).child(
+            tile()
+                .id("updates")
+                .child(ui::glyph("refresh6", 18., DIM))
+                .child(desc(
+                    "Automatiques",
+                    format!("{state} · prêtes en arrière-plan, installées à la fermeture"),
+                ))
+                .when(update::able() && idle, |d| {
+                    d.child(btn("Vérifier").on_click(|_, _, _| update::look_soon()))
+                })
+                .when(!idle && found.stage != update::Stage::Loading, |d| {
+                    d.child(btn("Installer").on_click(cx.listener(|s, _, w, cx| {
+                        s.exit_settings(w, cx);
+                        s.update_now(w, cx)
+                    })))
+                })
+                .child(
+                    ui::toggle(self.auto_update).on_click(cx.listener(|s, _, _, cx| {
+                        s.auto_update = !s.auto_update;
+                        update::allow(s.auto_update);
+                        cx.notify()
+                    })),
+                ),
+        );
         let values = &p.data["values"];
         for (i, (key, name, detail)) in FLAGS.iter().copied().enumerate() {
             if matches!(i, 0 | 1 | 4) {

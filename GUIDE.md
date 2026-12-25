@@ -2,6 +2,16 @@
 
 [Retour à la présentation](README.md) · [Installation](README.md#compilation-locale) · [Raccourcis](#raccourcis-et-saisie) · [Distribution](#distribution-macos)
 
+## 2.14.0 · Mises à jour intégrées
+
+- **En arrière-plan** : l’app regarde les versions publiées sur GitHub peu après son ouverture, puis toutes les cinq heures. Elle télécharge et vérifie la nouvelle sans rien interrompre.
+- **Mettre à jour**, en bas de la barre latérale, apparaît seulement quand tout est prêt. Au clic, l’app se ferme et se rouvre avec tes onglets et brouillons. Si un agent travaille, elle attend la fin de son tour ; un deuxième clic annule. Un fichier non enregistré ou un terminal ouvert donne lieu à la question habituelle. Aussi dans **⌘K**.
+- **Sans clic**, elle s’installe quand tu quittes l’app, sans la rouvrir.
+- **Signature** : une version n’est acceptée que si elle porte la signature du projet et correspond exactement à ce qui a été signé. Une version plus ancienne n’est jamais proposée.
+- **En cas d’échec** : sur Mac, après un clic sur **Mettre à jour**, l’ancienne version revient si la nouvelle ne s’ouvre pas. Une version qui a échoué n’est plus installée seule : le bouton mène à sa page.
+- **Limites** : les fils se rouvrent en veille, avec **Reprendre**. Il faut que l’app soit dans **Applications**, ou installée avec le `Setup.exe` ; sinon le bouton ouvre la page de téléchargement. macOS peut redemander l’accès au micro après une mise à jour.
+- **Vie privée** : GitHub voit la demande et ton adresse IP, sans identifiant. Pour l’arrêter : **Réglages → Général → Mises à jour**.
+
 ## 2.13.0 · Tout inclus et premier lancement
 
 - **Moteur inclus** : l’app contient le CLI Unharnessed 0.0.11 et `uv`. Ils sont mis à jour avec elle. Un CLI choisi dans **⌘K → Guide** garde la priorité ; **Utiliser celui de l’app** revient en arrière.

@@ -12,6 +12,7 @@ AppPublisherURL=https://github.com/BySolaire/unharnessed-perso
 DefaultDirName={localappdata}\Programs\Unharnessed Perso
 DefaultGroupName=Unharnessed Perso
 PrivilegesRequired=lowest
+SetupMutex=UnharnessedPersoSetup
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
@@ -48,8 +49,77 @@ Name: "{autodesktop}\Unharnessed Perso"; Filename: "{app}\Unharnessed Perso.exe"
 
 [Run]
 Filename: "{app}\Unharnessed Perso.exe"; Description: "Ouvrir Unharnessed Perso"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Unharnessed Perso.exe"; Flags: nowait skipifnotsilent; Check: Reopen
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\engine"
 ; Son Python, qui se reconstruit. Les conversations et les comptes restent.
 Type: filesandordirs; Name: "{%USERPROFILE}\.unharnessed\perso"
+
+[Code]
+var
+  Installed: Boolean;
+
+function Flag: String;
+begin
+  Result := AddBackslash(GetTempDir) + 'uh-perso-reopen';
+end;
+
+function Reopen: Boolean;
+begin
+  Result := (ExpandConstant('{param:REOPEN|0}') = '1') or FileExists(Flag);
+end;
+
+function Free(const Name: String): Boolean;
+var
+  Stream: TFileStream;
+begin
+  Result := True;
+  if FileExists(Name) then
+    try
+      Stream := TFileStream.Create(Name, fmOpenReadWrite or fmShareExclusive);
+      Stream.Free;
+    except
+      Result := False;
+    end;
+end;
+
+{ Lancé par l'app elle-même : rien n'est touché avant qu'elle soit fermée, avec
+  son moteur. Sinon l'ancienne version reste entière. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  if ExpandConstant('{param:UPDATE|0}') <> '1' then
+    exit;
+  for I := 1 to 200 do
+  begin
+    if not CheckForMutexes('UnharnessedPersoApp')
+      and Free(ExpandConstant('{app}\Unharnessed Perso.exe'))
+      and Free(ExpandConstant('{app}\engine\cli\unharnessed.exe'))
+      and Free(ExpandConstant('{app}\engine\uv\uv.exe')) then
+      exit;
+    Sleep(200);
+  end;
+  Result := 'Unharnessed Perso est encore ouvert.';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    Installed := True;
+  if CurStep = ssDone then
+    DeleteFile(Flag);
+end;
+
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if (not Installed) and (ExpandConstant('{param:UPDATE|0}') = '1') and Reopen then
+  begin
+    DeleteFile(Flag);
+    Exec(ExpandConstant('{localappdata}\Programs\Unharnessed Perso\Unharnessed Perso.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
+  end;
+end;

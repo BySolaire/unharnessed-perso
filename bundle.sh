@@ -1,12 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-# Private channel: local ad-hoc builds only, no updater or upload.
+# Ad-hoc signature, no upload: scripts/publier.sh signs and publishes.
 if [[ ${UH_PUBLIC_RELEASE:-0} != 0 || ${UH_UPDATER:-0} != 0 ]]; then
   echo "La version Perso est réservée à un usage local." >&2
   exit 1
 fi
-cargo build --locked --release --target-dir target
+cargo build --locked --release --target-dir target ${UH_FEATURES:+--features "$UH_FEATURES"}
 version=$(sed -n 's/^version *= *"\([0-9.]*\)"$/\1/p' Cargo.toml)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 # Keep each release self-contained; never move the previous version's bundle.
@@ -38,7 +38,7 @@ cat > "$app/Contents/Info.plist" <<EOF
 <key>CFBundleExecutable</key><string>Unharnessed Perso</string>
 <key>CFBundleIdentifier</key><string>local.unharnessed.desktop.perso</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>36</string>
+<key>CFBundleVersion</key><string>37</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleDevelopmentRegion</key><string>fr</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>

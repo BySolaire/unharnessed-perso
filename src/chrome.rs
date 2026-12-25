@@ -276,6 +276,7 @@ impl Desk {
                     })))
                 },
             )
+            .when(!self.sidebar, |d| d.children(self.update_icon(cx)))
             .child(
                 icon("adjust", "Réglages  ⌘ ,", false)
                     .on_click(cx.listener(|s, _, w, cx| s.toggle_settings(w, cx))),
