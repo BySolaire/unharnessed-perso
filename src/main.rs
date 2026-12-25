@@ -1794,7 +1794,16 @@ fn main() {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(1200.), px(790.)), cx);
+        // A laptop screen can be smaller than this, all the more so when Windows
+        // enlarges everything. Leave room for its taskbar.
+        let mut wanted = size(px(1200.), px(790.));
+        if sys::WINDOWS
+            && let Some(screen) = cx.primary_display()
+        {
+            let room = screen.bounds().size;
+            wanted = wanted.min(&size(room.width, room.height - px(96.)));
+        }
+        let bounds = Bounds::centered(None, wanted, cx);
         cx.open_window(
             WindowOptions {
                 window_min_size: Some(size(px(860.), px(590.))),

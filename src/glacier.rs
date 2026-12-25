@@ -730,11 +730,19 @@ impl Desk {
             0 => (
                 "Unharnessed.",
                 "Du code à la revue.",
-                "Tes modèles, tes fichiers et ton terminal, réunis sur ton Mac.",
+                if sys::WINDOWS {
+                    "Tes modèles, tes fichiers et ton terminal, réunis sur ton PC."
+                } else {
+                    "Tes modèles, tes fichiers et ton terminal, réunis sur ton Mac."
+                },
                 "Découvrir",
             ),
             1 => (
-                "Sur ton Mac.",
+                if sys::WINDOWS {
+                    "Sur ton PC."
+                } else {
+                    "Sur ton Mac."
+                },
                 if cli {
                     "Le CLI est détecté."
                 } else {

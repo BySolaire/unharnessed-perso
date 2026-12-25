@@ -35,26 +35,23 @@ jobs:
         run: |
           git config --global core.autocrlf false
           cargo test --locked --target x86_64-pc-windows-msvc
+      # The commands of the README, then the tests that need the real CLI.
+      - name: CLI
+        if: ${{ !cancelled() }}
+        run: |
+          irm https://astral.sh/uv/install.ps1 | iex
+          irm https://unharnessed.dev/install.ps1 | iex
+          & "$env:LOCALAPPDATA\unharnessed\current\unharnessed.exe" --version
+      - name: Tests with the CLI
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: cargo test --locked --target x86_64-pc-windows-msvc -- --ignored --nocapture --test-threads 1 handshake replay settings_can
       - name: ZIP
         if: ${{ !cancelled() }}
         run: ./bundle.ps1
       - name: Start the app
         if: ${{ !cancelled() }}
-        run: |
-          $zip = Get-ChildItem dist -Recurse -Filter *.zip | Select-Object -First 1
-          Expand-Archive $zip.FullName -DestinationPath essai
-          $env:UH_PERSO_STATE_DIR = Join-Path $env:RUNNER_TEMP 'espace'
-          $app = Start-Process 'essai/Unharnessed Perso/Unharnessed Perso.exe' -PassThru
-          Start-Sleep -Seconds 12
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $shot = New-Object System.Drawing.Bitmap $area.Width, $area.Height
-          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
-          $shot.Save((Join-Path (Get-Location) 'essai/ecran.png'))
-          $app.Refresh()
-          if ($app.HasExited) { throw "L'app s'est fermée, code $($app.ExitCode)" }
-          if ($app.MainWindowHandle -eq 0) { throw "L'app n'a pas de fenêtre" }
-          Stop-Process -Id $app.Id
+        run: ./scripts/essai-windows.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -62,4 +59,4 @@ jobs:
           path: |
             dist/**/*.zip
             dist/**/*.sha256
-            essai/ecran.png
+            essai/*.png
