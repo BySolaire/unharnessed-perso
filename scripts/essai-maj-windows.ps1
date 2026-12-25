@@ -104,6 +104,18 @@ Write-Host "OK : bouton, rouverte en $([int]((Get-Date) - $start).TotalSeconds) 
 Start-Sleep -Seconds 4
 if (-not (Running) -or (Shown) -ne $new) { Fail 'la nouvelle version s''est arrêtée' }
 Capture 'maj-3-rouverte'
+
+# Quelqu'un rouvre l'app pendant qu'elle s'installe à la fermeture.
+Begin
+if (-not (Until 60 { Ready })) { Fail 'mise à jour non préparée' }
+Start-Sleep -Seconds 3
+Leave
+if (-not (Until 10 { Setup })) { Fail 'l''installation ne commence pas' }
+Start-Process $exe
+if (-not (Until 90 { (Shown) -eq $new -and (Running) -and -not (Setup) })) { Fail 'rouverte à la main : l''app ne revient pas' }
+Start-Sleep -Seconds 3
+if (@(Running).Count -ne 1) { Fail 'l''app est ouverte deux fois' }
+Write-Host 'OK : rouverte à la main pendant l''installation'
 Running | Stop-Process -Force
 Stop-Process -Id $server.Id
 Remove-Item "dist\$old" -Recurse -Force

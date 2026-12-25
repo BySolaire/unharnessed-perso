@@ -1786,8 +1786,9 @@ fn bind_all(cx: &mut App) {
 }
 fn main() {
     // Opened by hand while its own update is being written: it opens by itself after.
+    // The installer says so when it is the one that opens the app, at its very end.
     #[cfg(windows)]
-    if native::setup_running() {
+    if native::setup_running() && !std::env::args().any(|a| a == "--installed") {
         let _ = std::fs::write(std::env::temp_dir().join("uh-perso-reopen"), "");
         return;
     }

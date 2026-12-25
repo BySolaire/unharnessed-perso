@@ -48,8 +48,8 @@ Name: "{autoprograms}\Unharnessed Perso"; Filename: "{app}\Unharnessed Perso.exe
 Name: "{autodesktop}\Unharnessed Perso"; Filename: "{app}\Unharnessed Perso.exe"; Tasks: bureau
 
 [Run]
-Filename: "{app}\Unharnessed Perso.exe"; Description: "Ouvrir Unharnessed Perso"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\Unharnessed Perso.exe"; Flags: nowait skipifnotsilent; Check: Reopen
+Filename: "{app}\Unharnessed Perso.exe"; Parameters: "--installed"; Description: "Ouvrir Unharnessed Perso"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Unharnessed Perso.exe"; Parameters: "--installed"; Flags: nowait skipifnotsilent; Check: Reopen
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\engine"
@@ -120,6 +120,6 @@ begin
   if (not Installed) and (ExpandConstant('{param:UPDATE|0}') = '1') and Reopen then
   begin
     DeleteFile(Flag);
-    Exec(ExpandConstant('{localappdata}\Programs\Unharnessed Perso\Unharnessed Perso.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
+    Exec(ExpandConstant('{localappdata}\Programs\Unharnessed Perso\Unharnessed Perso.exe'), '--installed', '', SW_SHOWNORMAL, ewNoWait, Code);
   end;
 end;
