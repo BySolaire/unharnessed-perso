@@ -49,6 +49,14 @@ pub fn isolate(command: &mut Command, binary: &Path) {
         let own = home.join(".unharnessed").join("perso").join("kernel-venv");
         command.env("UNHARNESSED_KERNEL_VENV", own);
     }
+    // Python writes what it compiles next to its sources. Those of the CLI are in
+    // the app: on macOS a single new file there breaks its signature.
+    if std::env::var_os("PYTHONPYCACHEPREFIX").is_none()
+        && let Some(home) = sys::home()
+    {
+        let cache = home.join(".unharnessed").join("perso").join("pycache");
+        command.env("PYTHONPYCACHEPREFIX", cache);
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

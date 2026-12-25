@@ -12,7 +12,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   app:
-    runs-on: xcode-27
+    # Xcode 27 makes the full glass, but its machines are few.
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-26, xcode-27]
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +28,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: macos-${{ hashFiles('Cargo.lock') }}
+          key: ${{ matrix.machine }}-${{ hashFiles('Cargo.lock') }}
       - name: Tests
         run: cargo test --locked
       - name: DMG
@@ -35,7 +40,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Unharnessed-Perso-macos-arm64
+          name: Unharnessed-Perso-${{ matrix.machine }}
           path: |
             dist/**/*.zip
             dist/**/*.dmg

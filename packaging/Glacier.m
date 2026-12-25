@@ -40,7 +40,9 @@ static NSGlassEffectView *surface(CGFloat radius, BOOL interactive) {
     NSGlassEffectView *v = [[NSGlassEffectView alloc] initWithFrame:NSMakeRect(0,0,120,32)];
     v.style = NSGlassEffectViewStyleRegular;
     v.cornerRadius = radius;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
     if (@available(macOS 27.0,*)) v.effectIsInteractive = interactive;
+#endif
     v.contentView = [[NSView alloc] initWithFrame:v.bounds];
     v.contentView.autoresizingMask = NSViewWidthSizable|NSViewHeightSizable;
     v.hidden = YES;
@@ -136,10 +138,12 @@ int gl_sync(void *raw, const unsigned char *art, size_t len, int solid, int stil
             base.reduced=still;
         }
         if (base.reduced!=still) {
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
             if (@available(macOS 27.0,*)) {
                 ((NSGlassEffectView *)base.well).effectIsInteractive=!still;
                 ((NSGlassEffectView *)base.tab).effectIsInteractive=!still;
             }
+#endif
             base.reduced=still;
         }
         NSGlassEffectView *well=(NSGlassEffectView *)base.well;

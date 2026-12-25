@@ -50,5 +50,6 @@ Name: "{autodesktop}\Unharnessed Perso"; Filename: "{app}\Unharnessed Perso.exe"
 Filename: "{app}\Unharnessed Perso.exe"; Description: "Ouvrir Unharnessed Perso"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
+Type: filesandordirs; Name: "{app}\engine"
 ; Son Python, qui se reconstruit. Les conversations et les comptes restent.
 Type: filesandordirs; Name: "{%USERPROFILE}\.unharnessed\perso"

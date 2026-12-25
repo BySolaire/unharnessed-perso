@@ -72,6 +72,8 @@ Start-Sleep -Seconds 5
 Capture '10-python-pret'
 & $python -c 'import rlm, numpy, pandas; print("moteur Python utilisable")'
 if ($LASTEXITCODE -ne 0) { throw 'Le Python préparé ne fonctionne pas' }
+$written = Get-ChildItem $home_ -Recurse -Directory -Filter __pycache__
+if ($written) { throw "Python a écrit dans l'app : $($written[0].FullName)" }
 [void]$app.CloseMainWindow()
 if (-not $app.WaitForExit(20000)) { Capture '11-fermeture'; throw 'L''app ne se ferme pas' }
 
