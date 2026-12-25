@@ -33,7 +33,7 @@ fn main() {
     println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
 }
 
-/// Icon, version and manifest. Dialogs need the manifest (common controls 6).
+/// Icon and version. GPUI already embeds the manifest that its dialogs need.
 fn windows() {
     // Debug builds of GPUI need more than the default stack of 1 MiB.
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
@@ -48,7 +48,7 @@ fn windows() {
             format!("APP_NUMBERS={},0", version.replace('.', ",")),
         ];
         embed_resource::compile("packaging/windows/app.rc", macros)
-            .manifest_required()
+            .manifest_optional()
             .unwrap();
     }
 }
