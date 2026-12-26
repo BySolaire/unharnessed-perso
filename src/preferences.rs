@@ -497,6 +497,7 @@ impl Panel {
             }
             Ok(data) => {
                 if matches!(method, KEY | LOGIN | LOGOUT) {
+                    quota::forget();
                     self.needs_reload = true
                 }
                 if self.page == Providers {
@@ -624,6 +625,14 @@ impl Desk {
         if self.tour.is_some() && self.settings.is_none() && self.cli.is_some() {
             self.toggle_settings(w, cx);
         }
+    }
+    /// From anywhere, the settings included.
+    pub fn show_providers(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.is_none() {
+            self.toggle_settings(w, cx)
+        }
+        self.panel_mut().switch(Providers, w, cx);
+        cx.notify()
     }
     pub fn toggle_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.settings.is_some() {

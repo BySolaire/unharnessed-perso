@@ -157,7 +157,7 @@ impl Desk {
                 row()
                     .id(("choose-recent", i))
                     .tooltip(move |_, cx| cx.new(|_| navigation::PathTip(path.clone())).into())
-                    .group(rune::GROUP)
+                    .group(lunicons::GROUP)
                     .h(px(if short { 32. } else { 36. }))
                     .gap_2()
                     .px_2()
@@ -169,7 +169,7 @@ impl Desk {
                             cx.notify()
                         }
                     }))
-                    .child(rune::control("folder", 15., DIM, false))
+                    .child(lunicons::control("folder", 15., DIM, false))
                     .child(
                         div()
                             .max_w(px(144.))
@@ -196,7 +196,7 @@ impl Desk {
             menu = menu.child(
                 row()
                     .id(("pick-other", i))
-                    .group(rune::GROUP)
+                    .group(lunicons::GROUP)
                     .h(px(if short { 32. } else { 36. }))
                     .px_2()
                     .gap_2()
@@ -208,7 +208,7 @@ impl Desk {
                             cx.notify()
                         }
                     }))
-                    .child(rune::control(icon, 16., DIM, false))
+                    .child(lunicons::control(icon, 16., DIM, false))
                     .child(div().text_size(px(14.)).flex_1().child(text))
                     .when(!key.is_empty(), |d| d.child(ui::keycap(key)))
                     .on_click(cx.listener(move |s, _, w, cx| s.choose_recent(i, w, cx))),
@@ -235,7 +235,7 @@ impl Desk {
                     .tooltip(|_, cx| cx.new(|_| ui::Tip("Ouvrir un projet  ⌘ O")).into())
                     .on_click(cx.listener(|s, _, w, cx| s.open(&OpenProject, w, cx))),
             )
-            .child(m.field(self.welcome.clone()).on_mouse_down(
+            .child(m.field(self.welcome.clone(), None).on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|s, _, w, cx| {
                     s.recents_open = false;
@@ -266,13 +266,18 @@ impl Desk {
             .child(
                 row()
                     .id("home-project")
-                    .group(rune::GROUP)
+                    .group(lunicons::GROUP)
                     .cursor_pointer()
                     .px_1()
                     .gap(px(6.))
                     .h(px(25.))
                     .child(motion::surface(7., 0x333335, None))
-                    .child(rune::control("folder", 14., look::SOFT, self.recents_open))
+                    .child(lunicons::control(
+                        "folder",
+                        14.,
+                        look::SOFT,
+                        self.recents_open,
+                    ))
                     .child(label("Choisir un projet").text_color(rgb(look::SOFT)))
                     .child(motion::chevron(self.recents_open, true, 11.))
                     .on_click(cx.listener(|s, _, w, cx| s.choose_home(w, cx))),

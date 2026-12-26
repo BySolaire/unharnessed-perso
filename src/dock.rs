@@ -265,7 +265,7 @@ impl Desk {
                                     .gap_2()
                                     .cursor_pointer()
                                     .hover(|d| d.bg(rgb(0x212932)))
-                                    .when(dir, |d| d.child(ui::glyph("files6", 16., 0x9ac4df)))
+                                    .when(dir, |d| d.child(ui::glyph("folder", 16., 0x9ac4df)))
                                     .when(!dir, |d| d.child(icons::path(&p, 16.)))
                                     .child(
                                         div().text_size(px(14.)).truncate().child(

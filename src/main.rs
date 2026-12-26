@@ -33,7 +33,9 @@ mod links;
 #[cfg(test)]
 mod live;
 mod look;
+mod lunicons;
 mod markdown;
+mod menu;
 mod models;
 mod motion;
 #[cfg(windows)]
@@ -46,14 +48,17 @@ mod permission;
 mod picker;
 mod pictures;
 mod pill;
+mod pr;
 mod preferences;
 mod queue;
+mod quota;
 mod review;
-mod rune;
+mod scenes;
 mod search;
 mod setup;
 mod shortcuts;
 mod stream;
+mod suggest;
 mod surfaces;
 mod switching;
 mod sys;
@@ -142,6 +147,8 @@ actions!(
 );
 struct Chat {
     pill: pill::State,
+    pr: pr::State,
+    next: suggest::Next,
     facts: details::Facts,
     facts_job: Option<Receiver<details::Facts>>,
     pictures: std::collections::HashMap<usize, Vec<pictures::Attachment>>,
@@ -160,6 +167,10 @@ struct Chat {
     copied: Option<(usize, Option<usize>, std::time::Instant)>,
     away: bool,
     unread: bool,
+    /// Marked as unread by hand: being on screen does not undo it.
+    held: bool,
+    /// Role that takes over once the agent is free.
+    heir: Option<team::Role>,
     /// The agent still runs with its previous access.
     access_due: bool,
     menu: picker::Menu,
@@ -434,6 +445,9 @@ impl Chat {
         }
         let hint = if self.run.permission.is_some() {
             "Écris pour refuser et rediriger l’agent".to_owned()
+        } else if self.next_message().is_some() {
+            // The suggestion is drawn in its place.
+            String::new()
         } else if self.speaker().is_plain() {
             "Demande ce que tu veux. @ rôles et fichiers, / commandes".to_owned()
         } else {
@@ -443,16 +457,21 @@ impl Chat {
         dirty |= self.editor.update(cx, |v, _| v.set_hint(hint));
         dirty |= self.tick_access();
         dirty |= self.grant();
+        dirty |= self.succeed();
         dirty | self.tick_queue()
     }
 }
 struct Desk {
+    scenes: scenes::Scenes,
+    /// A window that shows a detached thread, without the sidebar.
+    solo: bool,
     places: inbox::Places,
     origins: threads::Origins,
     voice: Option<dictation::Session>,
     pill_motion: std::cell::RefCell<pill::Motion>,
     details: bool,
     details_over: bool,
+    quota: quota::Hover,
     card_shown: std::cell::Cell<bool>,
     viewer: Option<pictures::Viewer>,
     models: Option<models::Panel>,
@@ -477,6 +496,9 @@ struct Desk {
     /// The button was pressed while an agent was at work.
     updating: bool,
     auto_update: bool,
+    quota_alerts: bool,
+    /// Whether a likely message is offered in the empty draft.
+    suggest: bool,
     cli: Option<PathBuf>,
     setup_note: Option<String>,
     notify: bool,
@@ -531,7 +553,7 @@ fn icon_btn(s: &'static str, key: &'static str, ink: u32) -> Stateful<Div> {
 fn icon_label(s: &'static str, icon: impl IntoElement) -> Stateful<Div> {
     row()
         .id(s)
-        .group(rune::GROUP)
+        .group(lunicons::GROUP)
         .cursor_pointer()
         .flex_shrink_0()
         .rounded_md()
@@ -546,7 +568,7 @@ fn icon_label(s: &'static str, icon: impl IntoElement) -> Stateful<Div> {
 fn button(s: &'static str, hover_color: u32) -> Stateful<Div> {
     div()
         .id(s)
-        .group(rune::GROUP)
+        .group(lunicons::GROUP)
         .cursor_pointer()
         .rounded_md()
         .px_3()
@@ -767,6 +789,8 @@ impl Desk {
             horizon: Default::default(),
             wishes: Default::default(),
             pill: Default::default(),
+            pr: Default::default(),
+            next: Default::default(),
             facts: Default::default(),
             facts_job: None,
             pictures: Default::default(),
@@ -783,6 +807,8 @@ impl Desk {
             copied: None,
             away: false,
             unread: false,
+            held: false,
+            heir: None,
             access_due: false,
             menu: Default::default(),
             thinking: None,
@@ -1025,7 +1051,7 @@ fn message(c: &Chat, i: usize, role: &str, msg: &str, short: bool, cx: &mut Cont
         .is_some_and(|(idx, block, _)| idx == i && block.is_none());
     let copy = row()
         .id(("copy", i))
-        .group(rune::GROUP)
+        .group(lunicons::GROUP)
         .tooltip(|_, cx| cx.new(|_| ui::Tip("Copier le message")).into())
         .size(px(24.))
         .justify_center()
@@ -1041,7 +1067,9 @@ fn message(c: &Chat, i: usize, role: &str, msg: &str, short: bool, cx: &mut Cont
         .group_hover(group.clone(), |d| d.opacity(1.))
         .text_color(rgb(DIM))
         .child(motion::surface(6., 0x28313c, None))
-        .when(!copied, |d| d.child(rune::control("copy", 14., DIM, false)))
+        .when(!copied, |d| {
+            d.child(lunicons::control("copy", 14., DIM, false))
+        })
         .when(copied, |d| d.child(motion::copied(14.)))
         .on_click(cx.listener(move |s, _, _, cx| {
             let Some((_, text)) = s.chats.get(s.index).and_then(|chat| chat.log.get(i)) else {
@@ -1177,6 +1205,11 @@ fn message(c: &Chat, i: usize, role: &str, msg: &str, short: bool, cx: &mut Cont
 }
 impl Render for Desk {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.page(w, cx)
+    }
+}
+impl Desk {
+    fn scene(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         #[cfg(debug_assertions)]
         if self.demo_orbs {
             return demo::orbs();
@@ -1222,7 +1255,7 @@ impl Render for Desk {
             .dock_size
             .sample(right, has_dock, self.drag.is_some(), w);
         let width = f32::from(w.viewport_size().width);
-        let rail = chrome::rail_width(w);
+        let rail = self.rail_room(w);
         let space = width - rail - 8.;
         let vista = self
             .chats
@@ -1367,7 +1400,10 @@ impl Render for Desk {
                 }
             }))
             .capture_action(cx.listener(|s, _: &editor::Paste, w, cx| s.paste_media(w, cx)))
-            .on_drop(cx.listener(|s, paths: &ExternalPaths, w, cx| s.drop_files(paths, w, cx)))
+            .on_drop(cx.listener(|s, paths: &ExternalPaths, w, cx| {
+                s.enter(w.window_handle());
+                s.drop_files(paths, w, cx)
+            }))
             .on_action(cx.listener(|s, _: &ChooseModel, w, cx| {
                 s.models_closed = None;
                 s.toggle_models(w, cx)
@@ -1387,7 +1423,7 @@ impl Render for Desk {
                     s.shift_overlay(1, cx);
                     return;
                 }
-                if !s.pick(None, w, cx) {
+                if !s.pick(None, w, cx) && !s.take_next(w, cx) {
                     cx.propagate()
                 }
             }))
@@ -1534,7 +1570,7 @@ impl Render for Desk {
             .w_full()
             .flex_1()
             .min_h_0()
-            .child(self.strip(rail, cx))
+            .when(!self.solo, |d| d.child(self.strip(rail, cx)))
             .when(sidebar > 0., |d| {
                 d.child(self.rail(self.navigation(left, w, cx), left, sidebar, false, cx))
             });
@@ -1556,7 +1592,12 @@ impl Render for Desk {
             );
         }
 
-        let room = (m.column - 24.).min(620.);
+        let (words, sized, chip) = self.chats.get(self.index).map_or((false, false, 0.), |c| {
+            let notice = self.voice.is_some() || c.notice().is_some();
+            self.pr_room(c, m.column, notice, w)
+        });
+        let beside = if chip > 0. { chip + 10. } else { 24. };
+        let room = (m.column - beside).min(620.);
         let view = self
             .chats
             .get(self.index)
@@ -1646,7 +1687,8 @@ impl Render for Desk {
                 5.,
             )
         });
-        let input = m.field(c.editor.clone()).on_mouse_down(
+        let ghost = self.next_ghost(c, m.field_width(), cx);
+        let input = m.field(c.editor.clone(), ghost).on_mouse_down(
             MouseButton::Left,
             cx.listener(|s, _, w, cx| {
                 let c = &mut s.chats[s.index];
@@ -1663,7 +1705,7 @@ impl Render for Desk {
             .child(div().flex_1())
             .child(self.send_controls(c, cx));
         let composer = m
-            .composer(top, self.strip_controls(c, compact, cx))
+            .composer(top, self.strip_controls(c, m.column - 14., compact, w, cx))
             .when(c.picker.is_none(), |d| {
                 d.children(self.suggestions(c, short, cx))
             });
@@ -1677,8 +1719,11 @@ impl Render for Desk {
                 .right_0()
                 .flex()
                 .items_end()
-                .justify_center()
-                .children(notice)
+                // In the middle while there is room beside the pull request.
+                .children(self.pr_chip(c, words, sized, cx))
+                .child(div().flex_1().min_w(px(if chip > 0. { 8. } else { 0. })))
+                .children(notice.map(|n| n.flex_shrink_0()))
+                .child(div().w(px(chip)).min_w_0().flex_grow().flex_shrink())
                 .children(jump_button.map(|b| div().absolute().right_0().bottom_0().child(b))),
         );
         let has_files = !c.draft.files.is_empty();
@@ -1811,42 +1856,21 @@ fn main() {
             async {}
         })
         .detach();
-        cx.on_window_closed(|cx| {
-            if cx.windows().is_empty() {
-                cx.quit()
-            }
-        })
-        .detach();
-        // A laptop screen can be smaller than this, all the more so when Windows
-        // enlarges everything. Leave room for its taskbar.
-        let mut wanted = size(px(1200.), px(790.));
-        if sys::WINDOWS
-            && let Some(screen) = cx.primary_display()
-        {
-            let room = screen.bounds().size;
-            wanted = wanted.min(&size(room.width, room.height - px(96.)));
-        }
-        let bounds = Bounds::centered(None, wanted, cx);
-        cx.open_window(
-            WindowOptions {
-                window_min_size: Some(size(px(860.), px(590.))),
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_background: motion::background(),
-                titlebar: Some(TitlebarOptions {
-                    appears_transparent: true,
-                    traffic_light_position: Some(point(px(16.), px(16.))),
-                    title: Some("Unharnessed Perso".into()),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-            |w, cx| {
+        let options = scenes::options(
+            size(px(1200.), px(790.)),
+            size(px(860.), px(590.)),
+            "Unharnessed Perso",
+            cx,
+        );
+        let main = cx
+            .open_window(options, |w, cx| {
                 #[cfg(windows)]
                 native::opened(w);
                 cx.new(|cx| {
                     let desk_key = cx.weak_entity();
                     cx.intercept_keystrokes(move |ev, w, cx| {
                         let _ = desk_key.update(cx, |s: &mut Desk, cx| {
+                            s.enter(w.window_handle());
                             if !s.record_key(&ev.keystroke, cx)
                                 && !s.answer_key(&ev.keystroke, w, cx)
                                 && !s.surface_key(&ev.keystroke, w, cx)
@@ -1870,14 +1894,8 @@ fn main() {
                         async {}
                     })
                     .detach();
-                    cx.observe_window_activation(w, |s: &mut Desk, w, cx| {
-                        s.drag = None;
-                        if w.is_window_active() {
-                            motion::preferences();
-                        }
-                        cx.notify()
-                    })
-                    .detach();
+                    cx.observe_window_activation(w, |s: &mut Desk, w, cx| s.attend(w, cx))
+                        .detach();
                     let focus = cx.focus_handle();
                     w.focus(&focus);
                     cx.spawn(async move |weak, cx| {
@@ -1891,6 +1909,7 @@ fn main() {
                                 .update(cx, |s: &mut Desk, cx| {
                                     let mut dirty = false;
                                     let dashboard = s.in_control();
+                                    let shown = s.on_screen();
                                     for (ix, c) in s.chats.iter_mut().enumerate() {
                                         if c.dormant {
                                             continue;
@@ -1902,7 +1921,7 @@ fn main() {
                                             c.run.permission.is_some(),
                                         );
                                         let mut changed = c.poll(ix, cx);
-                                        if ix == s.index {
+                                        if shown.contains(&ix) {
                                             changed |= c.run.tick_clock();
                                         }
                                         if let Some(t) = &c.dock.terminal {
@@ -1912,7 +1931,7 @@ fn main() {
                                         }
                                         dirty |= changed
                                             && (dashboard
-                                                || ix == s.index
+                                                || shown.contains(&ix)
                                                 || before
                                                     != (
                                                         c.status,
@@ -1920,6 +1939,18 @@ fn main() {
                                                         c.run.permission.is_some(),
                                                     ));
                                         let foreground = cx.active_window().is_some();
+                                        if was_busy && c.run.start.is_none() {
+                                            c.spent_quota();
+                                            c.pr_turn()
+                                        }
+                                        dirty |= c.pr_tick(
+                                            ix == s.index
+                                                && foreground
+                                                && s.settings.is_none()
+                                                && s.tour.is_none()
+                                                && !c.browsing,
+                                            cx,
+                                        );
                                         if !foreground && !before.2 && c.run.permission.is_some() {
                                             navigation::attention();
                                             if s.notify {
@@ -1940,6 +1971,7 @@ fn main() {
                                             && s.settings.is_none()
                                             && s.tour.is_none()
                                             && !c.browsing
+                                            && !c.held
                                             && foreground
                                         {
                                             if c.unread {
@@ -1963,10 +1995,15 @@ fn main() {
                                             );
                                         }
                                     }
+                                    dirty |= s.wake();
                                     dirty |=
                                         s.settings_tick() | s.poll_origins() | links::arrived();
                                     dirty |= engine::changed() | preferences::accounts::changed();
-                                    dirty |= update::changed();
+                                    dirty |= update::changed() | quota::changed();
+                                    let front = cx.active_window().is_some();
+                                    s.watch_quota(front);
+                                    s.warn_quota(front);
+                                    dirty |= s.watch_next(front, cx);
                                     dirty |= s.poll_voice(cx);
                                     let warn = s.store.warning;
                                     s.persist(cx, false);
@@ -1981,12 +2018,17 @@ fn main() {
                                     }
                                     delay = if cx.active_window().is_none() {
                                         if alive || !due { motion::BEAT } else { 125 }
-                                    } else if s.chats.get(s.index).is_some_and(|c| {
-                                        c.show_dock && c.dock.term_open
-                                            || matches!(
-                                                c.status,
-                                                "En cours" | "Arrêt…" | "Reprise…" | "Connexion…"
-                                            )
+                                    } else if shown.iter().any(|i| {
+                                        s.chats.get(*i).is_some_and(|c| {
+                                            c.show_dock && c.dock.term_open
+                                                || matches!(
+                                                    c.status,
+                                                    "En cours"
+                                                        | "Arrêt…"
+                                                        | "Reprise…"
+                                                        | "Connexion…"
+                                                )
+                                        })
                                     }) {
                                         16
                                     } else if alive || !due {
@@ -2018,12 +2060,15 @@ fn main() {
                     })
                     .detach();
                     let mut desk = Desk {
+                        scenes: scenes::Scenes::new(w.window_handle()),
+                        solo: false,
                         places: Default::default(),
                         origins: Default::default(),
                         voice: None,
                         pill_motion: Default::default(),
                         details: true,
                         details_over: false,
+                        quota: Default::default(),
                         card_shown: Default::default(),
                         viewer: None,
                         models: None,
@@ -2047,6 +2092,8 @@ fn main() {
                         tour: None,
                         updating: false,
                         auto_update: true,
+                        quota_alerts: true,
+                        suggest: true,
                         cli: setup::binary(),
                         setup_note: None,
                         notify: false,
@@ -2083,9 +2130,16 @@ fn main() {
                     }
                     desk
                 })
-            },
-        )
-        .unwrap();
+            })
+            .unwrap();
+        // The detached windows show the threads of this one: they close with it.
+        let main: AnyWindowHandle = main.into();
+        cx.on_window_closed(move |cx| {
+            if !cx.windows().contains(&main) {
+                cx.quit()
+            }
+        })
+        .detach();
         // A scripted check must not take the keyboard from the user.
         if !cfg!(debug_assertions) || std::env::var_os("UH_DEMO").is_none() {
             cx.activate(true);

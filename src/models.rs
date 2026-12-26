@@ -107,7 +107,7 @@ pub struct Model {
     pub name: String,
     provider: String,
     pub mark: icons::Mark,
-    favorite: bool,
+    pub favorite: bool,
     /// `Opus` in `Claude Opus 5.6`.
     line: String,
     version: f32,
@@ -504,6 +504,26 @@ impl Desk {
             c.wish(key, value)
         }
         cx.notify()
+    }
+    /// Of the button below, with its gap.
+    pub fn models_width(&self, c: &Chat, compact: bool, w: &Window) -> f32 {
+        let wide = |t: &str| pill::measure(t, 12.5, FontWeight::NORMAL, w);
+        if preferences::accounts::missing()
+            && preferences::accounts::usable(c.value("model")) == Some(false)
+        {
+            return wide("Connecter un compte") + 40.;
+        }
+        let name = match name(&c.config) {
+            n if !n.is_empty() => n,
+            _ => "Connexion…".into(),
+        };
+        let level = picker::effort(c.value("thought_level"));
+        let level = if level.is_empty() {
+            0.
+        } else {
+            wide(level) + 36.
+        };
+        wide(&name).min(if compact { 104. } else { 178. }) + 32. + level
     }
     pub fn models_button(&self, c: &Chat, compact: bool, cx: &mut Context<Self>) -> Div {
         let shown = self.models.is_some();

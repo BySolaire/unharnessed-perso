@@ -8,14 +8,16 @@ pub enum Group {
     Needs,
     Idle,
     Working,
+    Later,
 }
 impl Group {
-    const ALL: [Self; 3] = [Self::Needs, Self::Idle, Self::Working];
+    const ALL: [Self; 4] = [Self::Needs, Self::Idle, Self::Working, Self::Later];
     fn title(self) -> &'static str {
         match self {
             Self::Needs => "À toi",
             Self::Idle => "Au repos",
             Self::Working => "En cours",
+            Self::Later => "Plus tard",
         }
     }
 }
@@ -41,7 +43,9 @@ impl Chat {
         }
     }
     pub fn group(&self) -> Group {
-        if self.waits_for().is_some() {
+        if self.meta.until > 0 {
+            Group::Later
+        } else if self.waits_for().is_some() {
             Group::Needs
         } else if self.run.start.is_some() {
             Group::Working
@@ -117,6 +121,7 @@ impl Desk {
                 let c = &self.chats[i];
                 (
                     group == Group::Needs && c.waits_for().is_none(),
+                    c.meta.until,
                     !c.meta.pinned,
                     std::cmp::Reverse((c.meta.touched, i)),
                 )
@@ -166,11 +171,19 @@ impl Desk {
                 .next()
                 .unwrap_or_default()
                 .to_owned(),
+            (Group::Later, _) => pill::clock(c.meta.until),
             _ => ago(c.meta.touched, now),
         };
         let bright = group != Group::Idle || selected;
         let name = SharedString::from(format!("inbox-{i}"));
-        let room = width - 16. - 34. - if time.is_empty() { 0. } else { 46. };
+        let room = width
+            - 16.
+            - 34.
+            - match time.chars().count() {
+                0 => 0.,
+                n if n > 8 => 92.,
+                _ => 46.,
+            };
         let mark = match group {
             Group::Working => {
                 let shape = orb::Morph::still(c.live_phase().0);
@@ -275,13 +288,15 @@ impl Desk {
                     .group_hover(name, |d| d.opacity(1.))
                     .on_click(cx.listener(move |s, _, w, cx| {
                         cx.stop_propagation();
-                        s.context(i, w.mouse_position(), w, cx)
+                        s.context(i, false, w.mouse_position(), w, cx)
                     })),
             )
             .tooltip(move |_, cx| cx.new(|_| navigation::PathTip(hint.clone())).into())
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |s, e: &MouseDownEvent, w, cx| s.context(i, e.position, w, cx)),
+                cx.listener(move |s, e: &MouseDownEvent, w, cx| {
+                    s.context(i, false, e.position, w, cx)
+                }),
             )
             .on_click(cx.listener(move |s, e: &ClickEvent, w, cx| {
                 if !sys::context_click(&e.modifiers()) && !s.composing(cx) {

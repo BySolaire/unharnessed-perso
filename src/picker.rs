@@ -312,7 +312,7 @@ impl Desk {
             list = list.child(
                 row()
                     .id(("option", i))
-                    .group(rune::GROUP)
+                    .group(lunicons::GROUP)
                     .cursor_pointer()
                     .flex_shrink_0()
                     .h(px(ROW))
@@ -402,7 +402,7 @@ impl Desk {
         let hint = format!("Interlocuteur · {} · {}", role.name, role.detail());
         let button = row()
             .id("composer-voice")
-            .group(rune::GROUP)
+            .group(lunicons::GROUP)
             .min_w_0()
             .gap(px(6.))
             .px_2()
@@ -497,7 +497,16 @@ impl Desk {
         row().flex_shrink_0().child(group.child(main))
     }
     /// Lower storey: where the agent works, then what answers.
-    pub fn strip_controls(&self, c: &Chat, compact: bool, cx: &mut Context<Self>) -> Div {
+    /// Where the thread works, then the model and the access. `room`: the whole
+    /// line. Its texts are measured, so that nothing leaves it.
+    pub fn strip_controls(
+        &self,
+        c: &Chat,
+        room: f32,
+        compact: bool,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let git = c.facts.repository;
         let path = c.path.display().to_string();
         let place = if git && !c.facts.branch.is_empty() {
@@ -505,7 +514,28 @@ impl Desk {
         } else {
             navigation::project(&c.path)
         };
-        let room = if compact { 110. } else { 220. };
+        let wide = |t: &str| pill::measure(t, 12.5, FontWeight::NORMAL, w);
+        // Padding, icon and gap of a button.
+        const FRAME: f32 = 32.;
+        let access = if compact {
+            0.
+        } else {
+            wide(c.meta.access.label()) + 6.
+        };
+        let voice = if c.shared() {
+            48. + if compact {
+                0.
+            } else {
+                wide(&c.speaker().name).min(112.)
+            }
+        } else {
+            0.
+        };
+        let left = room - FRAME * 2. - 8. - self.models_width(c, compact, w) - voice;
+        let most = wide(&place).min(if compact { 110. } else { 220. }) + 1.;
+        // The name of the place shrinks first, then the access is only an icon.
+        let short = compact || left - access < most.min(92.);
+        let room = (if short { left } else { left - access }).clamp(24., most.max(24.));
         row()
             .gap(px(4.))
             .child(
@@ -532,7 +562,7 @@ impl Desk {
             .when(c.shared(), |d| d.child(self.voice_button(c, compact, cx)))
             .child(div().flex_1())
             .child(self.models_button(c, compact, cx))
-            .child(self.access_button(c, compact, cx))
+            .child(self.access_button(c, short, cx))
     }
 }
 #[cfg(test)]

@@ -351,7 +351,7 @@ impl Desk {
             tabs = tabs.child(
                 icon_label(
                     n,
-                    rune::control(
+                    lunicons::control(
                         match p {
                             Page::Repo => "files6",
                             Page::Turn => "diff",
@@ -576,7 +576,7 @@ impl Desk {
             files = files.child(
                 row()
                     .id(("turn-file", i))
-                    .group(rune::GROUP)
+                    .group(lunicons::GROUP)
                     .h(px(28.))
                     .flex_shrink_0()
                     .px_2()

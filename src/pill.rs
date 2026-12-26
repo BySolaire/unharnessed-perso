@@ -14,6 +14,8 @@ pub enum Kind {
     Offline,
     Working,
     Queue,
+    /// The account of this thread will not last.
+    Low,
 }
 impl Kind {
     /// A decision is shown at once; the rest unfolds on request.
@@ -26,6 +28,8 @@ pub struct State {
     /// A notice whose usual form was changed by a click.
     turned: Option<Kind>,
     pub limit: Option<Limit>,
+    /// The quota warning that was closed.
+    pub quiet: Option<String>,
     /// Row of the last question that was answered or put aside.
     pub answered: Option<usize>,
 }
@@ -46,7 +50,7 @@ pub fn now() -> u64 {
         .as_secs()
 }
 /// `2026-12-24T11:09:00Z` as a Unix timestamp.
-fn iso(text: &str) -> Option<u64> {
+pub fn iso(text: &str) -> Option<u64> {
     let n = |a: usize, b: usize| text.get(a..b)?.parse::<i64>().ok();
     let b = text.as_bytes();
     if b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') || !matches!(b.get(10), Some(b'T' | b' '))
@@ -129,7 +133,7 @@ pub fn limit(reason: &str, now: u64) -> Option<Limit> {
     })
 }
 /// `11:09`, with the day when it is not today.
-fn clock(at: u64) -> String {
+pub fn clock(at: u64) -> String {
     let (Some(t), Some(today)) = (sys::local(at), sys::local(now())) else {
         return String::new();
     };
@@ -205,6 +209,8 @@ impl Chat {
             Kind::Working
         } else if self.queue.waiting() || self.queue.editing() {
             Kind::Queue
+        } else if !self.dormant && self.low().is_some() {
+            Kind::Low
         } else {
             return None;
         })
@@ -308,7 +314,7 @@ impl Motion {
 pub const FOOT: f32 = 34.;
 const ROW: f32 = 29.;
 const AMBER: u32 = 0xf2a55c;
-fn measure(text: &str, size: f32, weight: FontWeight, w: &Window) -> f32 {
+pub fn measure(text: &str, size: f32, weight: FontWeight, w: &Window) -> f32 {
     let mut face = font(".SystemUIFont");
     face.weight = weight;
     let run = TextRun {
@@ -362,6 +368,37 @@ impl View {
         (self.width, self.height)
     }
 }
+/// Change the model of the thread, and resume the turn that a limit has cut.
+fn relay_button(
+    r: quota::Relay,
+    resume: bool,
+    w: &Window,
+    cx: &mut Context<Desk>,
+) -> (Stateful<Div>, f32) {
+    let text = format!("Passer à {}", r.name);
+    let wide = measure(&text, 12.5, FontWeight::MEDIUM, w) + 22.;
+    let button = row()
+        .id("relay")
+        .h(px(26.))
+        .w(px(wide))
+        .justify_center()
+        .rounded_full()
+        .cursor_pointer()
+        .bg(rgba(0xffffff14))
+        .hover(|d| d.bg(rgba(0xffffff24)))
+        .text_size(px(12.5))
+        .font_weight(FontWeight::MEDIUM)
+        .child(text)
+        .on_click(cx.listener(move |s, _, _, cx| {
+            let c = &mut s.chats[s.index];
+            c.wish("model", &r.model);
+            if resume {
+                c.retry()
+            }
+            cx.notify()
+        }));
+    (button, wide)
+}
 struct Foot {
     icon: AnyElement,
     title: String,
@@ -385,6 +422,9 @@ impl Desk {
             }
         });
         let kind = voice.or_else(|| c.notice())?;
+        if kind == Kind::Low && !self.quota_alerts {
+            return None;
+        }
         let open = kind.asks() != (c.pill.turned == Some(kind));
         let icon = |key: &'static str, ink: u32| ui::glyph(key, 15., ink).into_any_element();
         let mut lines: Vec<AnyElement> = vec![];
@@ -455,8 +495,12 @@ impl Desk {
                 };
                 let armed = l.resume;
                 let first = measure(main, 12.5, FontWeight::MEDIUM, w) + 22.;
+                // Another account can go on at once, with the same thread.
+                let other = c.relay().map(|r| relay_button(r, true, w, cx));
+                let (other, more) = other.map_or((None, 0.), |(b, n)| (Some(b), n + 4.));
                 let tools = row()
                     .gap_1()
+                    .children(other)
                     .child(
                         row()
                             .id("limit-main")
@@ -493,7 +537,30 @@ impl Desk {
                     icon: icon("gauge", AMBER),
                     title: "Limite atteinte".into(),
                     note,
-                    tools: Some((tools, first + 28.)),
+                    tools: Some((tools, first + more + 28.)),
+                }
+            }
+            Kind::Low => {
+                let low = c.low()?;
+                let other = c.relay().map(|r| relay_button(r, false, w, cx));
+                let (other, more) = other.map_or((None, 0.), |(b, n)| (Some(b), n + 4.));
+                let key = low.key;
+                Foot {
+                    icon: icon("gauge", AMBER),
+                    title: low.account,
+                    note: low.text,
+                    tools: Some((
+                        row().gap_1().children(other).child(
+                            ui::square("low-close", "close")
+                                .size(px(24.))
+                                .rounded_full()
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    s.chats[s.index].pill.quiet = Some(key.clone());
+                                    cx.notify()
+                                })),
+                        ),
+                        more + 24.,
+                    )),
                 }
             }
             Kind::Error => Foot {

@@ -59,6 +59,8 @@ fn rank(q: &str, title: &str, detail: &str) -> Option<usize> {
         Some(score + cost)
     })
 }
+/// Width of the menu drawn by the app, where there is no native one.
+const MENU: f32 = 278.;
 pub struct Drag {
     right: bool,
     origin: f32,
@@ -85,9 +87,14 @@ pub struct Overlay {
     selected: usize,
     scroll: ScrollHandle,
     query: SharedString,
+    /// Lines of the menu of a thread, and the one whose submenu is open.
+    menu: Vec<menu::Item>,
+    level: Option<usize>,
 }
 #[derive(Clone, Copy)]
 enum Command {
+    Entry(usize),
+    Back,
     Discuss,
     Tour,
     Setup,
@@ -120,6 +127,10 @@ struct Choice {
     label: String,
     detail: String,
     icon: &'static str,
+    /// A line above, in a menu.
+    rule: bool,
+    /// Opens a submenu.
+    more: bool,
 }
 impl Choice {
     fn new(
@@ -136,7 +147,52 @@ impl Choice {
                 shortcuts::live(&detail).unwrap_or(detail)
             },
             icon,
+            rule: false,
+            more: false,
         }
+    }
+}
+impl Overlay {
+    /// The open level of the menu, without what cannot be done now.
+    fn entries(&self) -> Vec<Choice> {
+        let parent = self.level.and_then(|n| self.menu.get(n));
+        let list = parent.map_or(&self.menu, |p| &p.sub);
+        let back = parent.map(|p| Choice {
+            rule: false,
+            ..Choice::new(Command::Back, p.label.clone(), "", "back")
+        });
+        let lines = list.iter().enumerate().filter(|(_, item)| item.on);
+        let lines = lines.enumerate().map(|(place, (n, item))| Choice {
+            cmd: Command::Entry(n),
+            label: item.label.clone(),
+            detail: item
+                .shortcut()
+                .map(|k| shortcuts::shown(&k))
+                .unwrap_or_default(),
+            icon: if item.checked { "check" } else { item.icon },
+            rule: item.rule && place > 0 || parent.is_some() && place == 0,
+            more: !item.sub.is_empty(),
+        });
+        back.into_iter().chain(lines).collect()
+    }
+    /// Open or leave a submenu, or give what was chosen.
+    fn step(&mut self, cmd: Command) -> Option<menu::Act> {
+        let Command::Entry(n) = cmd else {
+            self.selected = 0;
+            self.level = None;
+            return None;
+        };
+        let list = match self.level {
+            Some(up) => &self.menu.get(up)?.sub,
+            None => &self.menu,
+        };
+        let item = list.get(n)?;
+        if item.sub.is_empty() {
+            return item.act.clone();
+        }
+        self.level = Some(n);
+        self.selected = 1;
+        None
     }
 }
 fn layout(width: f32, nav: bool, dock: bool, left: f32, right: f32) -> (bool, f32, f32) {
@@ -156,7 +212,7 @@ impl Desk {
             .chats
             .get(self.index)
             .is_some_and(|c| c.show_dock && !c.browsing && !c.dormant);
-        let width = f32::from(w.viewport_size().width) - chrome::rail_width(w) - 8.;
+        let width = f32::from(w.viewport_size().width) - self.rail_room(w) - 8.;
         if dock && self.chats[self.index].dock.wide {
             return layout(
                 width,
@@ -249,7 +305,7 @@ impl Desk {
         }
         let shift = f32::from(e.position.x) - d.origin;
         let (show, left, right) = self.layout(w);
-        let width = f32::from(w.viewport_size().width) - chrome::rail_width(w) - 8.;
+        let width = f32::from(w.viewport_size().width) - self.rail_room(w) - 8.;
         let dock = self
             .chats
             .get(self.index)
@@ -281,6 +337,11 @@ impl Desk {
             if c.dormant {
                 c.search_passage = None;
             }
+        }
+        if self.solo {
+            // The home page belongs to the main window.
+            self.leave(w, cx);
+            return;
         }
         self.drag = None;
         self.route.visit(self.index, usize::MAX);
@@ -515,6 +576,8 @@ impl Desk {
             selected: 0,
             scroll: ScrollHandle::new(),
             query: "".into(),
+            menu: vec![],
+            level: None,
         });
         cx.notify()
     }
@@ -525,14 +588,23 @@ impl Desk {
             self.open_overlay(Kind::Search, w, cx)
         }
     }
-    pub fn context(&mut self, i: usize, p: Point<Pixels>, w: &mut Window, cx: &mut Context<Self>) {
+    /// The menu of a thread, from its row or from its `tab`.
+    pub fn context(
+        &mut self,
+        i: usize,
+        tab: bool,
+        p: Point<Pixels>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if i >= self.chats.len() || self.overlay.is_some() || self.composing(cx) {
             return;
         }
         cx.stop_propagation();
         w.prevent_default();
-        if !glass::popup(self, i, p, w) {
-            self.open_overlay(Kind::Menu(i, p), w, cx);
+        let items = self.thread_menu(i, tab);
+        if !glass::popup(&items, p, w) {
+            self.open_menu(i, items, p, w, cx);
             return;
         }
         // Never re-enter GPUI during AppKit menu tracking, nor retain a view pointer.
@@ -546,22 +618,13 @@ impl Desk {
                     if tag == 0 {
                         return true;
                     }
-                    if i >= s.chats.len()
-                        || s.overlay.is_some()
-                        || s.settings.is_some()
-                        || s.tour.is_some()
-                        || s.composing(cx)
+                    if s.overlay.is_none()
+                        && s.settings.as_ref().is_none_or(|p| !p.editing())
+                        && s.tour.is_none()
+                        && !s.composing(cx)
+                        && let Some(act) = menu::chosen(&items, tag)
                     {
-                        return false;
-                    }
-                    match tag {
-                        1 if !s.chats[i].meta.archived => s.reveal_tab(i, w, cx),
-                        2 => s.perform(Command::Pin(i), w, cx),
-                        3 => s.hide_tab(i, w, cx),
-                        4 => s.reopen_tab(w, cx),
-                        5 => s.perform(Command::Rename(i), w, cx),
-                        6 => s.perform(Command::Archive(i), w, cx),
-                        _ => {}
+                        s.act(i, act, w, cx)
                     }
                     false
                 });
@@ -571,6 +634,36 @@ impl Desk {
             }
         })
         .detach();
+    }
+    pub fn open_menu(
+        &mut self,
+        i: usize,
+        items: Vec<menu::Item>,
+        p: Point<Pixels>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_overlay(Kind::Menu(i, p), w, cx);
+        if let Some(pop) = &mut self.overlay {
+            pop.menu = items
+        }
+    }
+    pub fn rename(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+        self.open_overlay(Kind::Rename(i), w, cx)
+    }
+    /// To the archives, or back from them.
+    pub fn archive(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+        let c = &mut self.chats[i];
+        if c.run.start.is_some() {
+            return;
+        }
+        c.meta.archived = !c.meta.archived;
+        c.meta.until = 0;
+        c.queue.pause();
+        if c.meta.archived {
+            self.evict(i, w, cx)
+        }
+        cx.notify()
     }
     pub fn close_overlay(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(pop) = self.overlay.take() else {
@@ -593,6 +686,7 @@ impl Desk {
         use Command::*;
         let mut choices = vec![];
         let target = match pop.kind {
+            Kind::Menu(..) => return pop.entries(),
             Kind::Project(_, text) => {
                 return pop
                     .hits
@@ -616,7 +710,6 @@ impl Desk {
                     })
                     .collect();
             }
-            Kind::Menu(i, _) => Some(i),
             Kind::Search => self.chats.get(self.index).map(|_| self.index),
             Kind::Rename(_) | Kind::Control | Kind::Guide | Kind::Finder => return choices,
         };
@@ -665,6 +758,9 @@ impl Desk {
                 ));
             }
             for (i, c) in self.chats.iter().enumerate().rev() {
+                if c.meta.deleted {
+                    continue;
+                }
                 let p = project(&c.path);
                 choices.push(Choice::new(
                     Jump(i),
@@ -774,11 +870,7 @@ impl Desk {
                 } else {
                     "Ajouter aux favoris"
                 },
-                if matches!(pop.kind, Kind::Search) {
-                    "⌘ D"
-                } else {
-                    ""
-                },
+                "⌘ D",
                 "pin",
             ));
             if c.run.start.is_none() {
@@ -866,9 +958,19 @@ impl Desk {
             }
             return;
         }
+        if let (Entry(_) | Back, Some(pop)) = (cmd, &mut self.overlay) {
+            let Kind::Menu(i, _) = pop.kind else { return };
+            let act = pop.step(cmd);
+            if let Some(act) = act {
+                self.close_overlay(w, cx);
+                self.act(i, act, w, cx)
+            }
+            cx.notify();
+            return;
+        }
         self.close_overlay(w, cx);
         match cmd {
-            HitAt(_) => {}
+            HitAt(_) | Entry(_) | Back => {}
             Tour => self.show_tour(w, cx),
             Setup => self.open_guide(w, cx),
             Browse(starred) => self.find_chats(starred, w, cx),
@@ -894,7 +996,7 @@ impl Desk {
                 self.activate(i, w, cx)
             }
             Pin(i) => self.chats[i].meta.pinned = !self.chats[i].meta.pinned,
-            Rename(i) => self.open_overlay(Kind::Rename(i), w, cx),
+            Rename(i) => self.rename(i, w, cx),
             Archives => {
                 self.archived = true;
                 self.sidebar = true;
@@ -904,21 +1006,7 @@ impl Desk {
                     }
                 }
             }
-            Archive(i) => {
-                if self.chats[i].run.start.is_some() {
-                    return;
-                }
-                let c = &mut self.chats[i];
-                c.meta.archived = !c.meta.archived;
-                if c.meta.archived {
-                    self.closed_tabs.forget(i);
-                    self.tabs.retain(|&id| i != id)
-                }
-                c.queue.pause();
-                if self.index == i && c.meta.archived {
-                    self.home(w, cx)
-                }
-            }
+            Archive(i) => self.archive(i, w, cx),
         }
         cx.notify()
     }
@@ -936,7 +1024,7 @@ impl Desk {
         let menu = matches!(pop.kind, Kind::Menu(..));
         let rename = matches!(pop.kind, Kind::Rename(_));
         let mut panel = ui::popover().p(px(6.)).gap_1().w(px(if menu {
-            218.
+            MENU
         } else if rename {
             430.
         } else {
@@ -979,7 +1067,8 @@ impl Desk {
             }
             let mut list = col()
                 .id("command-items")
-                .max_h(px(288.))
+                .when(!menu, |d| d.max_h(px(288.)))
+                .when(menu, |d| d.max_h(w.viewport_size().height - px(28.)))
                 .track_scroll(&pop.scroll)
                 .overflow_y_scroll();
             if matches!(pop.kind, Kind::Project(..)) && pop.hint == "Recherche…" {
@@ -997,7 +1086,7 @@ impl Desk {
                         .p_5()
                         .items_center()
                         .gap_1()
-                        .child(ui::glyph("pixel-search", 26., ICE))
+                        .child(ui::glyph("search-two-tone", 26., ICE))
                         .child("Aucun résultat")
                         .child(label(if matches!(pop.kind, Kind::Project(..)) {
                             "Recherche locale · hors fichiers ignorés dans Git"
@@ -1008,10 +1097,14 @@ impl Desk {
             }
             for (i, item) in items.into_iter().enumerate() {
                 let cmd = item.cmd;
+                if item.rule {
+                    let line = div().h(px(1.)).bg(rgba(0xffffff12));
+                    list = list.child(line.mx_2().my(px(4.)).flex_shrink_0())
+                }
                 list = list.child(
                     row()
                         .id(("command", i))
-                        .group(rune::GROUP)
+                        .group(lunicons::GROUP)
                         .cursor_pointer()
                         .flex_shrink_0()
                         .h(px(if menu { 32. } else { 36. }))
@@ -1029,7 +1122,9 @@ impl Desk {
                                 cx.notify();
                             }
                         }))
-                        .child(rune::control(item.icon, 16., DIM, i == pop.selected))
+                        .when(!item.icon.is_empty(), |d| {
+                            d.child(lunicons::control(item.icon, 16., DIM, i == pop.selected))
+                        })
                         .child(div().flex_1().truncate().child(item.label))
                         .child(
                             if item.detail.contains(['⌘', '⌃']) || item.detail.starts_with("Ctrl+")
@@ -1039,6 +1134,7 @@ impl Desk {
                                 label(item.detail).max_w(px(180.)).truncate()
                             },
                         )
+                        .when(item.more, |d| d.child(ui::glyph("right", 13., DIM)))
                         .on_click(cx.listener(move |s, _, w, cx| s.perform(cmd, w, cx))),
                 )
             }
@@ -1108,9 +1204,12 @@ impl Desk {
                 .into_any_element()
         });
         if let Kind::Menu(_, p) = pop.kind {
+            let lines = pop.entries();
+            let rules = lines.iter().filter(|l| l.rule).count();
+            let tall = px(lines.len() as f32 * 32. + rules as f32 * 9. + 24.);
             layer = layer
-                .pl(p.x.min(w.viewport_size().width - px(230.)))
-                .pt(p.y.min(w.viewport_size().height - px(154.)))
+                .pl(p.x.min(w.viewport_size().width - px(MENU + 12.)))
+                .pt(p.y.min(w.viewport_size().height - tall).max(px(8.)))
         } else {
             layer = layer
                 .items_center()
@@ -1371,17 +1470,25 @@ pub fn notify(permission: bool) {
     } else {
         "Un agent a terminé son tour."
     };
+    post(body.into())
+}
+pub fn post(body: String) {
+    // It goes through XML on Windows.
+    let body = body.replace(['<', '>', '&', '"', '\''], " ");
     let _ = std::thread::Builder::new()
         .name("desktop-notice".into())
         .spawn(move || {
             #[cfg(windows)]
-            let _ = native::notify(body);
+            let _ = native::notify(&body);
             #[cfg(target_os = "macos")]
             let _ = std::process::Command::new("/usr/bin/osascript")
+                // The text is an argument, never a part of the script.
+                .args(["-e", "on run argv"])
                 .args([
                     "-e",
-                    &format!("display notification \"{body}\" with title \"Unharnessed Perso\""),
+                    "display notification (item 1 of argv) with title \"Unharnessed Perso\"",
                 ])
+                .args(["-e", "end run", &body])
                 .status();
         });
 }

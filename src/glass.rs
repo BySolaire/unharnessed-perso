@@ -1,7 +1,7 @@
 //! AppKit is decoration below GPUI; the window itself stays opaque.
 use super::*;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::ffi::c_void;
+use std::ffi::{CString, c_char, c_void};
 const ART: &[u8] = include_bytes!("../assets/Origine.png");
 unsafe extern "C" {
     fn gl_sync(
@@ -25,17 +25,7 @@ unsafe extern "C" {
         text: u32,
     ) -> i32;
     fn gl_tab(raw: *mut c_void, x: f64, y: f64, w: f64, h: f64);
-    fn ge_context(
-        raw: *mut c_void,
-        x: f64,
-        y: f64,
-        saved: i32,
-        visible: i32,
-        current: i32,
-        can_reopen: i32,
-        archived: i32,
-        busy: i32,
-    ) -> i32;
+    fn ge_menu(raw: *mut c_void, x: f64, y: f64, lines: *const Line, count: usize) -> i32;
     fn ge_choice(raw: *mut c_void) -> i32;
 }
 fn with_view<T: Default>(w: &Window, f: impl FnOnce(*mut c_void) -> T) -> T {
@@ -97,19 +87,61 @@ pub fn anchor() -> impl IntoElement {
     .left_0()
     .size_full()
 }
-pub fn popup(s: &Desk, id: usize, pos: Point<Pixels>, w: &Window) -> bool {
-    let c = &s.chats[id];
-    with_view(w, |raw| unsafe {
-        ge_context(
-            raw,
+/// A line of the native menu, as `GELine` in Glacier.m.
+#[repr(C)]
+struct Line {
+    label: *const c_char,
+    svg: *const u8,
+    size: usize,
+    key: *const c_char,
+    mods: i32,
+    depth: i32,
+    flags: i32,
+}
+/// AppKit copies everything before this returns.
+pub fn popup(items: &[menu::Item], pos: Point<Pixels>, w: &Window) -> bool {
+    let text = |s: &str| CString::new(s.replace('\0', " ")).unwrap_or_default();
+    let lines = menu::flat(items);
+    let texts: Vec<_> = lines
+        .iter()
+        .map(|(_, item)| {
+            let keys = item.shortcut().and_then(|k| Keystroke::parse(&k).ok());
+            let mods = keys.as_ref().map_or(0, |k| {
+                let m = k.modifiers;
+                let on = [m.platform, m.shift, m.alt, m.control].into_iter();
+                on.enumerate().map(|(i, on)| (on as i32) << i).sum()
+            });
+            // Only a character: arrows and other keys have no plain name here.
+            let key = keys.map(|k| k.key).filter(|k| k.chars().count() == 1);
+            (text(&item.label), text(&key.unwrap_or_default()), mods)
+        })
+        .collect();
+    let raw: Vec<_> = lines
+        .iter()
+        .zip(&texts)
+        .map(|((depth, item), (label, key, mods))| {
+            let svg = lunicons::load(item.icon)
+                .or_else(|| icons::load(item.icon))
+                .unwrap_or_default();
+            let flags = [item.on, item.checked, item.rule].into_iter();
+            Line {
+                label: label.as_ptr(),
+                svg: svg.as_ptr(),
+                size: svg.len(),
+                key: key.as_ptr(),
+                mods: *mods,
+                depth: *depth,
+                flags: flags.enumerate().map(|(i, on)| (on as i32) << i).sum(),
+            }
+        })
+        .collect();
+    with_view(w, |view| unsafe {
+        ge_menu(
+            view,
             f32::from(pos.x) as f64,
             f32::from(pos.y) as f64,
-            c.meta.pinned as i32,
-            s.tabs.contains(&id) as i32,
-            (s.index == id) as i32,
-            s.closed_tabs.last().is_some() as i32,
-            c.meta.archived as i32,
-            c.run.start.is_some() as i32,
+            raw.as_ptr(),
+            raw.len(),
         ) != 0
     })
 }

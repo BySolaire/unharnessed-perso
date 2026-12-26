@@ -1,6 +1,68 @@
 # Guide d’Unharnessed Perso et historique de Glacier
 
-[Retour à la présentation](README.md) · [Installation](README.md#compilation-locale) · [Raccourcis](#raccourcis-et-saisie) · [Distribution](#distribution-macos)
+[Retour à la présentation](README.md) · [Installation](README.md#installation) · [Raccourcis](#raccourcis-et-saisie) · [Distribution](#distribution-macos)
+
+## 2.15.0 · Menu des fils
+
+Clic droit sur un fil, dans la barre latérale ou sur son onglet, ou **…** au survol. Sur un onglet, le menu commence par **Fermer l’onglet** et **Rouvrir l’onglet fermé**.
+
+- **Marquer comme non lu** : le point reste jusqu’à la prochaine ouverture du fil, même après un redémarrage.
+- **Remettre à plus tard** : dans une heure, ce soir (19 h), demain matin ou lundi matin (9 h). Le fil passe sous **Plus tard**, en bas de la barre latérale, avec son heure, puis revient non lu. Il revient aussi dès qu’un agent y travaille. **Remettre dans la liste** annule. L’app doit être ouverte ; sinon il revient à l’ouverture suivante.
+- **Passer à un autre modèle** : le plus récent de chaque famille connectée, dans le même fil. Comme dans le panneau des modèles, le CLI garde ce choix pour ses prochaines sessions.
+- **Passer la main à un rôle** : ce rôle répond au prochain message, et reçoit ce qui a été dit.
+- **Dupliquer le fil** : une copie qui continue de son côté, sans toucher à l’original. **Dans un nouveau worktree** crée une branche `fil/…` et un dossier voisin depuis le dernier commit : **les modifications non commitées n’y sont pas**. Indisponible pendant un tour. Dans un fil à plusieurs rôles, chaque agent repart d’une session neuve et reçoit la conversation au prochain message.
+- **Copier** : chemin du dossier, dernière réponse, conversation en Markdown, identifiant ou fichier de session.
+- **Détacher dans une nouvelle fenêtre** : le fil quitte les onglets. Un clic sur lui dans la barre latérale ramène sa fenêtre devant ; la fermer le remet dans les onglets. Fermer la fenêtre principale quitte l’app, et les fils détachés se rouvrent en onglets.
+- **Supprimer** efface la conversation de l’app et du CLI, après confirmation. C’est définitif. Les fichiers du projet, les branches et les worktrees restent.
+
+## 2.15.0 · Pull requests
+
+Dans un projet GitHub, l’app mène une pull request du travail en cours jusqu’à la fusion, sur une carte dans le fil. Il faut le [CLI de GitHub](https://cli.github.com) (`gh`), connecté, et le droit d’écrire dans le dépôt.
+
+- **Au-dessus de la zone de rédaction**, à gauche : **Créer la PR** quand il y a de quoi, puis le numéro et l’état. À côté, les lignes ajoutées et retirées ; un clic ouvre la revue.
+- **La carte** montre d’abord tout ce qui partirait : titre modifiable, fichiers, description, branche. **Rien n’est commité ni envoyé avant ton clic.** Depuis `main`, une branche est créée ; tes fichiers ne bougent pas. Le texte est écrit par le modèle du fil, à partir du diff.
+- **Étapes** : branche, commit, envoi, ouverture, récupération de `main`, vérification de la fusion. L’app les exécute elle-même avec Git et `gh`, et chacune s’affiche quand elle a lieu. Les hooks du projet s’exécutent. Si une étape échoue, la raison s’affiche et un nouveau clic reprend à cet endroit.
+- **Laissés de côté** : les nouveaux fichiers qui ressemblent à des secrets (`.env`, clés, certificats…) ou de plus de 20 Mo ne partent jamais, même s’ils sont indexés. Un secret écrit dans un autre fichier n’est pas détecté.
+- **Le graphe** : ta branche en bleu, `main` en gris, la branche active la plus récente en vert. Les commits arrivés entre-temps s’y insèrent.
+- **Conflits** : ils sont calculés sans toucher à tes fichiers. Le survol montre les deux versions. **Résoudre les conflits** commence la fusion dans ton dossier et confie les fichiers à l’agent du fil ; l’app enregistre et envoie seulement quand il n’en reste aucun. **Abandonner** remet tout comme avant. Relis le résultat : un conflit résolu n’est pas forcément bien résolu.
+- **Vérifications** : celles de GitHub, avec leur durée au survol et leur page au clic.
+- **Fusionner** demande une confirmation, suit la méthode par défaut du dépôt et refuse si la branche a changé depuis l’affichage. La branche n’est pas supprimée.
+- **Complément** : si tu changes encore des fichiers, la carte propose de les envoyer dans la même PR.
+- **Limites** : un seul dépôt distant, `origin`, sur github.com. Les copies (forks) ne sont pas prises en charge. Rien n’est jamais forcé : un envoi refusé par GitHub s’arrête là. Le compte utilisé est celui qui est actif dans `gh`.
+- **Vie privée** : le diff part vers le fournisseur du modèle du fil pour écrire le texte. L’app ne voit pas ton jeton GitHub.
+
+## 2.15.0 · Réponses suggérées
+
+- Quand un agent a fini, ta prochaine réponse probable s’affiche en gris dans la zone de rédaction vide. **Tab** (ou un clic sur la touche) la reprend : tu peux la modifier, puis l’envoyer. Écris autre chose et elle disparaît. **Rien n’est jamais envoyé sans toi.**
+- Si l’agent te laisse un choix, c’est sa première option qui est proposée. S’il attend quelque chose que toi seul peux donner (une clé, un chiffre, un avis), rien ne s’affiche.
+- **Comment** : une petite requête au modèle du fil, sans réflexion ni outil, avec sa dernière réponse et tes quelques derniers messages. Elle prend environ deux secondes, passe par le même compte que le fil et n’est pas ajoutée à la conversation.
+- **Coût** : 1 000 à 3 000 jetons environ par réponse, comptés dans ton quota mais pas dans la carte des quotas. Elle ne part que pour le fil affiché, app au premier plan et zone vide, une seule fois par réponse, et jamais quand le compte va manquer. Ouvrir un ancien fil compte aussi.
+- Un modèle qui ne répond pas est laissé tranquille une demi-heure, sans message d’erreur.
+- Pour les arrêter : **Réglages → Général → Rédaction**.
+
+## 2.15.0 · Quotas restants
+
+- **Barre d’icônes**, en bas à gauche : un logo par compte, entouré de ce qui reste. Un anneau par période, la plus longue à l’extérieur : vert à partir de 50 %, jaune en dessous, rouge sous 15 %. Un clic ouvre **Fournisseurs**. Un logo estompé signale un compte illisible pour le moment.
+- **Au survol**, une carte commence par une phrase : « Tu es large jusqu’au retour », ou la limite qui va manquer et quand. Le petit anneau devant chaque limite est le sien. Le repère dans la barre montre où tu en serais avec un usage régulier : si la partie colorée le dépasse, tu as de la réserve ; si elle s’arrête avant, tu vas trop vite. Le survol d’une ligne donne les chiffres exacts. Ce rythme est le seul calcul de l’app, et seulement après 3 % de la période.
+- **Jetons** : sur 24 h, 7 jours et 30 jours, avec un graphique par jour. Ils sont comptés dans les sessions Unharnessed de cet ordinateur, **hors cache** ; le total avec le cache est au survol. Ce que tu utilises dans Codex, Claude Code ou sur le web n’y est pas, mais compte dans le quota.
+- **Les plus gourmands sur 7 jours** : un clic ouvre le fil. Il est grisé si son dossier n’existe plus.
+- **Alertes** : quand il reste 25 % ou moins et que ça ne tiendra pas jusqu’au retour, ou quand une réinitialisation ChatGPT expire dans la journée. Un point apparaît sur le logo jusqu’à l’ouverture de la carte. Si l’app est en arrière-plan, une notification du système prévient aussi, une seule fois par période, avec seulement le nom du compte et la limite. Pour les arrêter : **Réglages → Général → Quotas**.
+- **Relais** : quand le compte d’un fil va manquer, ou qu’une limite a coupé un tour, la pastille propose de passer au compte qui a le plus de marge (30 % au moins), avec ton modèle favori chez lui, sinon le plus récent. Rien ne change sans ton clic. Après une limite, le tour reprend aussitôt. Comme dans le panneau des modèles, le CLI garde ce modèle pour ses prochaines sessions. Les fils à plusieurs rôles ne sont pas concernés.
+- **Réinitialisations ChatGPT** : quand OpenAI en offre une, la carte montre son échéance. **Utiliser** demande une confirmation, car elle est consommée pour de bon. L’app envoie alors la même demande que le CLI Codex. C’est la seule action de cette page qui change quelque chose chez un fournisseur.
+- **Réglages → Fournisseurs** : sous chaque abonnement connecté, la part restante par période (5 h, semaine…) et l’heure de renouvellement. **Actualiser** relit les chiffres.
+- **Carte du projet** : le quota du compte utilisé par le modèle du fil, sous le contexte. Il passe en orange sous 15 %.
+- **Comptes lus** : Claude, ChatGPT et Grok. Copilot et les clés API n’affichent rien.
+- **Quand** : tant que l’app est au premier plan, toutes les cinq minutes environ pour chaque compte, et plus tôt après un tour (une minute au moins entre deux lectures). En arrière-plan, seuls les comptes des agents au travail sont relus.
+- **Jetons d’accès** : le CLI ne donne pas les quotas. L’app lit donc le jeton d’accès dans `~/.unharnessed/auth.json` et l’envoie uniquement au fournisseur concerné, sous son propre nom. Elle ne le modifie pas, ne le renouvelle pas et ne le copie nulle part. Pour le forfait, Claude et Grok renvoient aussi ton nom et ton adresse e-mail : l’app n’en garde que le forfait.
+- **Logos** : ceux des fournisseurs, des modèles et des serveurs MCP suivent les logos actuels des marques. Tous les services du catalogue MCP ont maintenant le leur.
+- **Limites** : un jeton expiré n’est renouvelé que par le CLI, au prochain message envoyé à ce compte. Les derniers chiffres restent affichés avec leur heure. Ces adresses ne sont pas documentées par les fournisseurs : si l’une change, l’app affiche « Quota illisible » et n’estime rien.
+
+## 2.15.0 · Moteur, Gemini et icônes
+
+- **Moteur** : l’app contient le CLI Unharnessed 0.0.12. Avec le précédent et Claude Opus 5.6, une longue conversation ne pouvait plus condenser son contexte et finissait par échouer (« prompt is too long »). Si un fil est bloqué ainsi, envoie `/compact`, puis reprends.
+- **Gemini par abonnement** (Google AI Pro ou Ultra) : le CLI ne le propose plus. Cette connexion passait par Antigravity, dont les conditions interdisent l’usage dans une autre app ; Google peut suspendre l’accès. Gemini reste disponible avec une clé API ou Vertex AI.
+- **Icônes** : [Lunicons](https://lunicons.app) remplace Rune dans toute l’app.
+- **Barre latérale** : le **+** d’un dossier ouvert ne le replie plus.
 
 ## 2.14.0 · Mises à jour intégrées
 
@@ -14,7 +76,7 @@
 
 ## 2.13.0 · Tout inclus et premier lancement
 
-- **Moteur inclus** : l’app contient le CLI Unharnessed 0.0.11 et `uv`. Ils sont mis à jour avec elle. Un CLI choisi dans **⌘K → Guide** garde la priorité ; **Utiliser celui de l’app** revient en arrière.
+- **Moteur inclus** : l’app contient le CLI Unharnessed 0.0.12 et `uv`. Ils sont mis à jour avec elle. Un CLI choisi dans **⌘K → Guide** garde la priorité ; **Utiliser celui de l’app** revient en arrière.
 - **Python** : préparé une fois, au premier lancement, dans `~/.unharnessed/perso/`. Il est séparé de celui d’un CLI installé à part, pour que deux versions ne se reconstruisent pas l’une l’autre. Comptes, sessions et réglages restent communs. L’avancement s’affiche en bas à gauche ; en cas d’échec, **Réessayer** est dans le guide.
 - **Accueil** en quatre étapes : bienvenue, compte, projet, prêt. Un clic sur un compte ouvre sa page de connexion, puis l’app revient seule. **Commencer** ouvre un fil prêt à écrire.
 - **Sans compte** : le fil propose **Connecter un compte** à la place du modèle. Un message envoyé trop tôt reste dans la zone de rédaction.
@@ -44,7 +106,7 @@ Compiler sur un PC demande Rust, les outils C++ de Visual Studio et le SDK Windo
 
 ## 2.11.0 · Accès de l’agent
 
-Le CLI 0.0.10 n’a pas de réglage d’accès et ne demande jamais d’autorisation. L’app lance donc l’agent dans le bac à sable de macOS (`sandbox-exec`), qui s’applique aussi à toutes les commandes qu’il démarre.
+Le CLI n’a pas de réglage d’accès et ne demande jamais d’autorisation (vérifié jusqu’à la 0.0.12). L’app lance donc l’agent dans le bac à sable de macOS (`sandbox-exec`), qui s’applique aussi à toutes les commandes qu’il démarre.
 
 - **Lecture seule** : aucune écriture dans tes fichiers, projet compris. Une compilation échoue donc si elle écrit dans le projet.
 - **Projet** : écriture dans le dossier du fil et les données Git de son dépôt. Les caches de paquets (Cargo, npm, `~/.cache`, `~/Library/Caches`) restent ouverts pour que les compilations fonctionnent.
@@ -64,12 +126,12 @@ Le CLI 0.0.10 n’a pas de réglage d’accès et ne demande jamais d’autorisa
 ## 2.9.0 · Une seule pastille
 
 - **La pastille**, au-dessus de la zone de rédaction, remplace les bandeaux empilés. Elle montre une chose à la fois, la plus urgente d’abord : autorisation, erreur, limite d’usage, question, connexion perdue, travail en cours, file. Un clic la déplie : étape, commande en cours, redirections et messages en attente.
-- **Autorisation** : **Refuser** ou **Autoriser**, ou écris un message pour refuser et rediriger l’agent. Elle n’apparaît que si le CLI la demande ; la version 0.0.10 ne le fait pas.
+- **Autorisation** : **Refuser** ou **Autoriser**, ou écris un message pour refuser et rediriger l’agent. Elle n’apparaît que si le CLI la demande ; la version 0.0.12 ne le fait pas.
 - **Question** : l’app demande aux agents de terminer par un bloc de choix quand ils ne peuvent pas continuer sans toi. Clique sur un choix, tape son chiffre quand la zone de rédaction est vide, ou écris une autre réponse. Sur un clavier où les chiffres demandent Maj (AZERTY), la touche affichée est **⇧ 1**.
 - **Limite d’usage** : si le fournisseur donne l’heure de retour, **Reprendre au retour** relance l’agent à ce moment-là, tant que l’app reste ouverte. Sans heure donnée, l’app n’en invente pas et propose **Réessayer**.
 - **Dictée** : le micro écrit pendant que tu parles, sans rien envoyer. Les derniers mots peuvent encore changer. macOS demande l’accès au micro et à la reconnaissance vocale la première fois. Indisponible dans la version de dev.
 - **Barre latérale par statut** : À toi, En cours, Au repos. Sous le titre, la commande ou la question qui t’attend.
-- **Carte du projet** : branche, changements, terminal et contexte. Elle s’affiche à côté du fil s’il y a la place, sinon avec l’anneau de la barre de titre. Session et semaine des abonnements n’y sont pas : le CLI ne les fournit pas.
+- **Carte du projet** : branche, changements, terminal et contexte. Elle s’affiche à côté du fil s’il y a la place, sinon avec l’anneau de la barre de titre. Depuis la 2.15.0, elle montre aussi le [quota restant](#2150--quotas-restants).
 - **Ouvrir à côté** (**⇧⌘B**) : une lettre par outil. Les outils Git ne sont proposés que dans un dépôt.
 - **Réglages** : à côté des conversations, avec une recherche.
 
@@ -196,7 +258,7 @@ Interface : logo d’Unharnessed sous licence MIT (assets/LICENSE-Unharnessed), 
 
 ### Distribution macOS
 
-`bash bundle.sh` produit dans `dist/2.8.1/` l’app, le ZIP, le DMG avec raccourci Applications et les deux empreintes SHA-256. Par défaut : compilation locale, signature ad hoc, aucun flux de mises à jour, pas de publication. Vérification depuis ce dossier : `shasum -a 256 -c *.sha256`.
+`bash bundle.sh` produit dans `dist/<version>/` l’app, le ZIP, le DMG avec raccourci Applications et les deux empreintes SHA-256. C’est une compilation locale, signée ad hoc, qui ne publie rien. Vérification depuis ce dossier : `shasum -a 256 -c *.sha256`. Les versions publiées sont fabriquées et essayées par GitHub, puis signées et mises en ligne avec `scripts/publier.sh`.
 
 La version Perso est signée ad hoc et non notarisée. Le script de compilation refuse `UH_PUBLIC_RELEASE=1` et `UH_UPDATER=1`. Aucun envoi à Apple.
 
@@ -205,10 +267,10 @@ La version Perso est signée ad hoc et non notarisée. Le script de compilation 
 - Composer : focus, envoi, contexte et menus de modèle/effort. Rotation des chevrons, confirmation de copie, apparition du terminal, de l’activité et du retour aux messages récents. Le défilement natif et la virtualisation du fil ne sont pas remplacés par des animations.
 - Les transitions de valeurs suivent le temps écoulé et repartent de leur position courante (95 à 260 ms), sans boucle permanente. Pour passer directement à l’état final : Réglages Système → Accessibilité → Affichage → Réduire les animations, ou `UH_REDUCE_MOTION=1` au lancement.
 
-### Iconographie · 1.1.0
-- Les commandes, la navigation et les réglages utilisent [Rune Icons](https://www.runeicons.com/icons). Outline au repos, Duotone sur 26 commandes et états, Fill pour les actions principales, Pixelated sur l’accueil et certains états vides, Glass pour l’historique vide. Les symboles spécialisés sans équivalent (file, effort, etc.) gardent leur dessin.
+### Iconographie
+- Les commandes, la navigation et les réglages utilisent [Lunicons](https://lunicons.app), comme le menu natif des fils : contour au repos, deux tons au survol ou à la sélection pour 33 icônes, plein pour les modèles favoris. Les traits simples (flèches, croix, plus…) changent seulement de couleur.
 - Transition réversible de 150 ms au survol ou à la sélection. Aucun rafraîchissement continu propre aux icônes ; état final immédiat si la fenêtre est inactive, si macOS réduit les animations ou avec `UH_REDUCE_MOTION=1`.
-- Catalogue compilé dans `src/rune.rs`, SVG dans `assets/rune/`. Attribution, sources et licence Apache 2.0 : `assets/LICENSE-Rune`, incluse dans l’application. Pas de code du site Rune.
+- Catalogue compilé dans `src/lunicons.rs`, SVG dans `assets/lunicons/`. Pour en ajouter une : la télécharger avec le CLI ou le serveur MCP de Lunicons (clé de licence nécessaire), la poser dans ce dossier et la nommer dans le catalogue. N’y laisser que les icônes utilisées, la licence l’exige : `assets/LICENSE-Lunicons`, incluse dans l’application.
 
 ### Marques et fichiers (1.0.1)
 Les marques des fournisseurs et des services MCP, les icônes de modèles, de skills et de fichiers sont embarquées. Les logos identifient les services, pas leur état d’authentification. Un modèle reconnu affiche sa famille ; le nom du fournisseur reste dans le catalogue et le menu du composer. Un service inconnu utilise un pictogramme générique. Aucun chemin d’image n’est lu depuis une réponse ACP. Sources et licences : `assets/LICENSE-Icons` et `assets/LICENSE-Unharnessed`.
@@ -218,7 +280,7 @@ Les marques des fournisseurs et des services MCP, les icônes de modèles, de sk
 - `workspace.json` (format 1, jusqu’à 32 Mio) conserve les brouillons de conversation, les files et la disposition des onglets, pas les brouillons de code ni les pièces jointes. Sauvegarde périodique (~650 ms, hors glissement) et vérification à la fermeture de la fenêtre ou par ⌘Q. En cas d’échec, choisir **Revenir** et corriger le problème de disque ; une autre instance détenant le verrou impose de copier son travail avant de relancer. Quitter malgré l’alerte peut perdre du travail. Une fermeture forcée peut perdre les dernières saisies.
 - `workspace.previous.json` conserve la génération précédente (la première lors de l’initialisation). Si le fichier principal est absent ou son JSON tronqué, une copie valide peut le remplacer ; le fichier abîmé est d’abord conservé sous `workspace.damaged-*.json`. Les formats incompatibles ne sont pas remplacés. Tous ces fichiers sont locaux, en clair et privés (0600) ; les copies endommagées sont à gérer manuellement. Pour réinitialiser volontairement l’espace, déplacer **les deux** fichiers hors de ce dossier, application fermée.
 - Après une interruption détectée, vérifier le projet et les processus avant de relancer : les actions déjà réalisées ne sont pas annulées. La file est en pause et aucune demande n’est rejouée automatiquement. Copier le brouillon ou la file depuis l’écran de reprise reste possible même si la session du CLI est introuvable.
-- La distribution locale nécessite un CLI externe. Elle est signée ad hoc, sans certificat Developer ID ni notarisation Apple.
+- La distribution locale nécessitait un CLI externe ; il est inclus depuis la 2.13.0. Elle est signée ad hoc, sans certificat Developer ID ni notarisation Apple.
 
 ### Raccourcis et saisie
 - ⌘F : rechercher une conversation ou un message. ⌘D : ajouter ou retirer des favoris.
@@ -232,7 +294,7 @@ Le décor et les indicateurs animés suivent les demandes de rafraîchissement d
 
 ### Espace de travail (0.4)
 - ⌘K : rechercher une conversation par titre ou projet, ou lancer une action. ↑/↓, Entrée et Échap pour naviguer, valider ou fermer. ⇧⌘[ et ⇧⌘] : changer de conversation.
-- Clic droit ou … : renommer, gérer les favoris, archiver et restaurer. Les archives sont locales. Elles ne suppriment aucun fichier et ne stoppent pas de travail en cours. Les sessions plus anciennes restent accessibles via l’historique du projet.
+- Clic droit ou … : voir [Menu des fils](#2150--menu-des-fils). Les archives sont locales. Elles ne suppriment aucun fichier et ne stoppent pas de travail en cours. Les sessions plus anciennes restent accessibles via l’historique du projet.
 - Faire glisser les séparateurs, double-clic pour rétablir les largeurs. Les volets se replient si la fenêtre devient étroite.
 - L’application restaure la liste des conversations, le projet sélectionné, le texte non envoyé et les panneaux. Sélectionner la conversation ou appuyer sur Entrée pour relancer son CLI. Un agent en cours ne reprend pas son travail automatiquement. Le Dock macOS signale la fin d’un tour si l’application est inactive.
 - Dans `~/Library/Application Support/Unharnessed Perso/workspace.json` : chemins, identifiants, titres, aperçu du premier message et brouillons en clair (permissions 0600). Ne pas y laisser de secret. `UH_PERSO_STATE_DIR` (chemin absolu) isole ces préférences et la liste des projets récents. Un verrou protège le fichier d’espace contre deux écritures concurrentes.
@@ -251,7 +313,7 @@ Le décor et les indicateurs animés suivent les demandes de rafraîchissement d
 - **Git** : choisir l’icône branche puis un fichier pour le diff unifié. « Ouvrir » mène au fichier de travail, même depuis l’index. Actualiser après une commande si le panneau était déjà ouvert. Staging explicite séparé de la revue du dernier tour. Limites : 500 entrées affichées, 512 Kio par sortie Git, 1 200 lignes et 1 200 caractères par ligne. Les fichiers non suivis sont consultables via « Ouvrir ».
 
 ### Réglages du CLI (0.7)
-- ⌘, ou Réglages dans la barre latérale, sur l’accueil et dans la palette. Échap revient à la conversation ou annule l’étape de connexion. Sur l’accueil sans agent actif, un processus ACP temporaire est lancé à la demande sans session de chat. Les réglages passent par les extensions ACP du CLI (testées avec 0.0.10), pas par une réécriture directe de ses fichiers.
+- ⌘, ou Réglages dans la barre latérale, sur l’accueil et dans la palette. Échap revient à la conversation ou annule l’étape de connexion. Sur l’accueil sans agent actif, un processus ACP temporaire est lancé à la demande sans session de chat. Les réglages passent par les extensions ACP du CLI (testées avec 0.0.12), pas par une réécriture directe de ses fichiers.
 - Général : compaction et budget, nouvelles tentatives, bascule de fournisseur, gestion des images. La flèche de réinitialisation d’une ligne rétablit la valeur du CLI. « Nouvel agent » : créer une conversation pour appliquer ce changement, sans interrompre un tour existant.
 - Fournisseurs : filtrer les connexions, ouvrir explicitement le navigateur ou transmettre au CLI une clé depuis le presse-papiers, retirer les accès enregistrés. L’app ne conserve pas les secrets dans workspace.json. Le presse-papiers n’est pas vidé automatiquement. Les accès externes sont gérés à leur source.
 - Modèles : depuis une conversation, afficher le catalogue, les prix et le contexte quand le CLI les fournit. La sélection du modèle ou de l’effort peut aussi modifier les valeurs par défaut du CLI. Les modèles auxiliaire et image sont globaux.

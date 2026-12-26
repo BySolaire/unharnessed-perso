@@ -608,7 +608,7 @@ fn stage(
         Err("Index inchangé · bloc non applicable".into())
     }
 }
-fn github(url: &str) -> Option<String> {
+pub fn github(url: &str) -> Option<String> {
     let raw = url.trim();
     let path = raw
         .strip_prefix("https://github.com/")

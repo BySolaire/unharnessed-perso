@@ -143,9 +143,33 @@ pub fn create(
     Ok(Some(tree))
 }
 
+/// A worktree for a copy of a thread, on a branch named after it. Returns the
+/// same subfolder of the project as `path`.
+pub fn beside(path: &Path, title: &str) -> Result<PathBuf, String> {
+    let source = catalog(path)?;
+    let slug = crate::team::slug(title);
+    let stem = format!("fil/{}", if slug.is_empty() { "copie" } else { &slug });
+    let taken = |name: &str| source.branches.iter().any(|b| b.eq_ignore_ascii_case(name));
+    let mut name = stem.clone();
+    let mut n = 1;
+    while taken(&name) {
+        n += 1;
+        name = format!("{stem}-{n}");
+    }
+    let tree = create(path, &source, Mode::Tree, &name)?.ok_or("Worktree absent")?;
+    let inside = path
+        .canonicalize()
+        .and_then(|p| Ok((p, source.base.canonicalize()?)))
+        .ok()
+        .and_then(|(p, base)| p.strip_prefix(base).map(Path::to_owned).ok())
+        .filter(|inside| !inside.as_os_str().is_empty())
+        .map(|inside| tree.join(inside));
+    Ok(inside.filter(|p| p.is_dir()).unwrap_or(tree))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Mode, catalog, create, valid};
+    use super::{Mode, beside, catalog, create, valid};
     use crate::turn::capture;
     use std::{
         fs,
@@ -212,6 +236,21 @@ mod tests {
         assert!(create(&p, &c, Mode::Tree, "MAIN").is_err());
         assert_eq!(git(&p, &["branch", "--show-current"]), b"main\n");
         assert_eq!(fs::read(p.join("file")).unwrap(), b"dirty");
+    }
+    #[test]
+    fn a_copied_thread_gets_a_free_branch_and_its_subfolder() {
+        let (_t, p) = repo();
+        fs::create_dir(p.join("app")).unwrap();
+        fs::write(p.join("app/a"), "a").unwrap();
+        git(&p, &["add", "app"]);
+        git(&p, &["commit", "-qm", "app"]);
+        let one = beside(&p.join("app"), "Réparer l’écran !").unwrap();
+        assert!(one.ends_with("app") && one.join("a").is_file());
+        let two = beside(&p, "Réparer l’écran !").unwrap();
+        assert!(two.join("app/a").is_file() && two != one);
+        let names = catalog(&p).unwrap().branches;
+        assert!(names.iter().any(|b| b == "fil/reparer-l-ecran"));
+        assert!(names.iter().any(|b| b == "fil/reparer-l-ecran-2"));
     }
     #[test]
     fn worktree_is_from_commit_only() {

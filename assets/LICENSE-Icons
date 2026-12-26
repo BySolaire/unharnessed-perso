@@ -1,6 +1,10 @@
 Icons — attribution and licenses
 Provider marks and model families: @lobehub/icons-static-svg 1.95.1 (MIT), https://github.com/lobehub/lobe-icons
 MCP services: Simple Icons 16.34.0 (CC0 1.0), https://simpleicons.org and LobeHub.
+Current marks of Exa, Greptile, Groq, n8n, Netlify and OpenCode: from their own sites.
+Round pictures of Aiven, Amplitude, Apollo.io, Canva, Circleback, CodSpeed, Fullstory, GC AI, Granola, Higgsfield, Honeycomb, Hunter, Rootly, Shippo, Val Town and Vanta: icons published by their own sites.
+Colour versions of Airtable, ClickUp, Elasticsearch, Figma, GitLab, Gmail, Google Calendar and Google Drive: SVG Logos 1.2.21 via @iconify-json/logos (CC0 1.0), https://github.com/gilbarbara/logos
+Qwen and the other colour versions: @lobehub/icons-static-svg 1.107.0 (MIT).
 Prime Intellect: mark from primeintellect.ai via the official Unharnessed extension.
 File marks: Seti UI via the official Unharnessed extension (VS Code Seti), converted from font to SVG.
 Provider and service mappings, file associations and Prime Intellect SVG via Unharnessed, see LICENSE-Unharnessed.

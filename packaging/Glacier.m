@@ -175,41 +175,63 @@ static char kPopup;
 @implementation GEPopup
 - (void)pick:(NSMenuItem *)item { self.result=(int)item.tag; }
 @end
-static NSMenuItem *entry(NSMenu *menu, GEPopup *target, NSString *label, NSInteger action, NSString *icon) {
-    NSMenuItem *item=[[NSMenuItem alloc] initWithTitle:label action:@selector(pick:) keyEquivalent:@""];
-    item.tag=action;
-    item.target=target;
-    if (@available(macOS 11.0,*)) item.image=[NSImage imageWithSystemSymbolName:icon accessibilityDescription:nil];
-    [menu addItem:item];
-    return item;
+// One line of the menu. Those of depth 1 are the submenu of the line above them.
+typedef struct {
+    const char *label;
+    const uint8_t *svg;
+    size_t size;
+    const char *key;
+    int mods, depth, flags;
+} GELine;
+enum { GEEnabled=1, GEChecked=2, GERule=4 };
+static NSImage *icon(const GELine *line) {
+    if (!line->size) return nil;
+    NSImage *image=[[NSImage alloc] initWithData:[NSData dataWithBytes:line->svg length:line->size]];
+    CGFloat side=MAX(image.size.width,image.size.height);
+    if (side<=0) return nil;
+    image.size=NSMakeSize(image.size.width*16/side,image.size.height*16/side);
+    image.template=YES;
+    return image;
 }
-int ge_context(void *raw, double x,double y,int saved,int visible,int current,int canReopen,int archived,int busy) {
+static NSMenu *list(NSString *title) {
+    NSMenu *menu=[[NSMenu alloc] initWithTitle:title];
+    menu.autoenablesItems=NO;
+    return menu;
+}
+// Answers with the position of the chosen line, from 1.
+int ge_menu(void *raw, double x, double y, const GELine *lines, size_t count) {
     NSView *front=(__bridge NSView *)raw;
     if (!NSThread.isMainThread || !front.window || objc_getAssociatedObject(front,&kPopup)) return 0;
     GEPopup *answer=[GEPopup new];
+    NSMenu *menu=list(@"Conversation");
+    NSMenuItem *parent=nil;
+    for (size_t i=0;i<count;i++) {
+        const GELine *line=lines+i;
+        NSMenuItem *item=[[NSMenuItem alloc] initWithTitle:@(line->label) action:@selector(pick:) keyEquivalent:@(line->key)];
+        item.keyEquivalentModifierMask=(line->mods&1?NSEventModifierFlagCommand:0)|(line->mods&2?NSEventModifierFlagShift:0)
+            |(line->mods&4?NSEventModifierFlagOption:0)|(line->mods&8?NSEventModifierFlagControl:0);
+        item.tag=(NSInteger)i+1;
+        item.target=answer;
+        item.enabled=(line->flags&GEEnabled)!=0;
+        item.state=line->flags&GEChecked?NSControlStateValueOn:NSControlStateValueOff;
+        item.image=icon(line);
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
+        // macOS 27 hides them otherwise.
+        if (@available(macOS 27.0,*)) item.preferredImageVisibility=NSMenuItemImageVisibilityVisible;
+#endif
+        NSMenu *into=menu;
+        if (line->depth && parent) {
+            if (!parent.submenu) parent.submenu=list(parent.title);
+            into=parent.submenu;
+        } else parent=item;
+        if (line->flags&GERule && into.numberOfItems) [into addItem:NSMenuItem.separatorItem];
+        [into addItem:item];
+    }
     objc_setAssociatedObject(front,&kPopup,answer,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak NSView *view=front;
     dispatch_async(dispatch_get_main_queue(),^{
         NSView *v=view;
         if (!v.window.isVisible || !v.window.isKeyWindow) {answer.result=-1;return;}
-        NSMenu *menu=[[NSMenu alloc] initWithTitle:@"Conversation"];
-        menu.autoenablesItems=NO;
-        if (!archived) entry(menu,answer,current?@"Afficher la conversation":visible?@"Afficher l’onglet":@"Ouvrir dans un onglet",1,current?@"pencil":@"rectangle.on.rectangle");
-        entry(menu,answer,saved?@"Retirer des favoris":@"Ajouter aux favoris",2,saved?@"bookmark.slash":@"bookmark");
-        entry(menu,answer,@"Renommer…",5,@"pencil");
-    if (!busy) entry(menu,answer,archived?@"Restaurer":@"Archiver",6,@"archivebox");
-    if (visible || canReopen) [menu addItem:NSMenuItem.separatorItem];
-        if (visible) entry(menu,answer,@"Fermer l’onglet",3,@"xmark");
-        if (canReopen) entry(menu,answer,@"Rouvrir l’onglet fermé",4,@"arrow.uturn.backward");
-        // A shortcut is only suggested when it would target this same tab.
-        if (current && !archived) {
-            [menu itemWithTag:2].keyEquivalent=@"d";
-            [menu itemWithTag:3].keyEquivalent=@"w";
-        }
-        if (canReopen) {
-            [menu itemWithTag:4].keyEquivalent=@"t";
-            [menu itemWithTag:4].keyEquivalentModifierMask=NSEventModifierFlagCommand|NSEventModifierFlagShift;
-        }
         NSPoint pos=NSMakePoint(x,v.isFlipped?y:v.bounds.size.height-y);
         [menu popUpMenuPositioningItem:nil atLocation:pos inView:v];
         if (!answer.result) answer.result=-1;

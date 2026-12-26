@@ -478,11 +478,11 @@ pub fn render(src: &str, index: usize, c: &Chat, short: bool, cx: &mut Context<D
                                 .gap_1()
                                 .text_size(px(12.))
                                 .text_color(rgb(DIM))
-                                .group(rune::GROUP)
+                                .group(lunicons::GROUP)
                                 .child(if copied {
                                     motion::copied(13.).into_any_element()
                                 } else {
-                                    rune::control("copy", 13., DIM, false).into_any_element()
+                                    lunicons::control("copy", 13., DIM, false).into_any_element()
                                 })
                                 .child(if copied { "Copié" } else { "Copier" })
                                 .when(copied, |d| d.text_color(rgb(ICE)))

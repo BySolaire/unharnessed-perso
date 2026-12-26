@@ -24,29 +24,42 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --target x86_64-pc-windows-msvc
           rustup default stable
-      - uses: actions/cache@v4
+      # The nearest build of before, even from another version of the app.
+      - uses: actions/cache/restore@v4
+        id: cache
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
           key: windows-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-
       - name: Tests
         run: |
           git config --global core.autocrlf false
           cargo test --locked --target x86_64-pc-windows-msvc
       - name: Installer
+        id: build
         if: ${{ !cancelled() }}
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
           ./bundle.ps1
+      # Kept as soon as everything is compiled: a trial that fails later costs nothing.
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: First launch
         if: ${{ !cancelled() }}
         run: ./scripts/essai-windows.ps1
       - name: Tests with the CLI
         if: ${{ !cancelled() }}
         run: |
-          New-Item -ItemType Directory target/cli | Out-Null
+          New-Item -ItemType Directory -Force target/cli | Out-Null
           tar -xf (Get-ChildItem target/engine -Filter *unharnessed*).FullName -C target/cli --strip-components 1
           $env:UNHARNESSED_BIN = (Resolve-Path target/cli/unharnessed.exe).Path
           cargo test --locked --target x86_64-pc-windows-msvc -- --ignored --test-threads 1 handshake replay settings_can

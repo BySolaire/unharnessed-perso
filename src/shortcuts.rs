@@ -97,6 +97,10 @@ pub fn key(s: &Shortcut) -> String {
         .cloned()
         .unwrap_or_else(|| origin(s))
 }
+/// The keys of a shortcut of the list, as they are now.
+pub fn of(id: &str) -> Option<String> {
+    LIST.iter().find(|s| s.id == id).map(key)
+}
 pub fn bind(cx: &mut App) {
     cx.bind_keys(list().filter_map(|s| binding(s.id, &key(s))));
 }

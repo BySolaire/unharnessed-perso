@@ -7,7 +7,7 @@ pub fn sync(_: &Window, _: look::Page, _: bool, _: bool) -> bool {
 pub fn anchor() -> impl IntoElement {
     div()
 }
-pub fn popup(_: &Desk, _: usize, _: Point<Pixels>, _: &Window) -> bool {
+pub fn popup(_: &[menu::Item], _: Point<Pixels>, _: &Window) -> bool {
     false
 }
 pub fn choice(_: &Window) -> i32 {

@@ -10,6 +10,8 @@ pub struct Doc {
     saving: bool,
     error: Option<String>,
     styled: SharedString,
+    /// Windows where taking the focus selects this file.
+    windows: Vec<WindowId>,
 }
 fn decode(text: &str) -> Result<(String, bool), String> {
     let crlf = text.contains("\r\n");
@@ -204,6 +206,7 @@ impl Desk {
                     crlf,
                     saving: false,
                     error: None,
+                    windows: vec![w.window_handle().window_id()],
                 });
             });
         })
@@ -486,7 +489,7 @@ impl Desk {
                         .gap_1()
                         .rounded_md()
                         .cursor_pointer()
-                        .group(rune::GROUP)
+                        .group(lunicons::GROUP)
                         .child(motion::surface(
                             6.,
                             0x29323d,
@@ -511,7 +514,7 @@ impl Desk {
                     .gap_1()
                     .child(
                         ui::tinted_action(
-                            "files6",
+                            "folder",
                             "Explorer le projet",
                             if b.active.is_none() { ICE } else { 0xbababe },
                         )
@@ -753,6 +756,14 @@ impl Render for TabBadge {
 impl Desk {
     pub fn restore_tabs(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
         let c = &mut self.chats[index];
+        // A thread that changed window: its open files listen to the new one too.
+        let here = w.window_handle().window_id();
+        for d in &mut c.dock.book.docs {
+            if !d.windows.contains(&here) {
+                d.windows.push(here);
+                follow(index, &d.path, &d.input, w, cx)
+            }
+        }
         let Some(layout) = c.dock.book.deferred.clone() else {
             return;
         };
@@ -794,6 +805,7 @@ impl Desk {
                         crlf,
                         saving: false,
                         error: None,
+                        windows: vec![w.window_handle().window_id()],
                     })
                 }
                 b.active = b
@@ -834,18 +846,7 @@ impl Desk {
 fn watch(idx: usize, path: &Path, base: &str, w: &mut Window, cx: &mut Context<Desk>) -> InputView {
     let input = editor::code(cx, base.to_owned());
     syntax(&input, path, cx);
-    let p = path.to_owned();
-    cx.on_focus(&input.focus_handle(cx), w, move |s, _, cx| {
-        let b = &mut s.chats[idx].dock.book;
-        if b.other.as_ref() == Some(&p)
-            && let Some(i) = b.docs.iter().position(|d| d.path == p)
-        {
-            b.primary_second = !b.primary_second;
-            b.select(i);
-            cx.notify()
-        }
-    })
-    .detach();
+    follow(idx, path, &input, w, cx);
     cx.observe(&input, move |s, e, cx| {
         if let Some(doc) = s.chats[idx]
             .dock
@@ -864,6 +865,21 @@ fn watch(idx: usize, path: &Path, base: &str, w: &mut Window, cx: &mut Context<D
     })
     .detach();
     input
+}
+/// The pane that takes the focus becomes the active one.
+fn follow(idx: usize, path: &Path, input: &InputView, w: &mut Window, cx: &mut Context<Desk>) {
+    let p = path.to_owned();
+    cx.on_focus(&input.focus_handle(cx), w, move |s, _, cx| {
+        let b = &mut s.chats[idx].dock.book;
+        if b.other.as_ref() == Some(&p)
+            && let Some(i) = b.docs.iter().position(|d| d.path == p)
+        {
+            b.primary_second = !b.primary_second;
+            b.select(i);
+            cx.notify()
+        }
+    })
+    .detach()
 }
 fn code_pane(d: &Doc, active: bool, map: bool, cx: &mut Context<Desk>) -> Div {
     let input = d.input.clone();

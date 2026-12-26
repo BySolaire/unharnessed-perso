@@ -7,34 +7,11 @@ impl AssetSource for Assets {
             "glacier-veil.webp" => include_bytes!("../assets/glacier/veil.webp"),
             "glacier-core.png" => include_bytes!("../assets/glacier/core.png"),
             "glacier-fjord.webp" => include_bytes!("../assets/glacier/fjord.webp"),
-            "effort" => include_bytes!("../assets/effort.svg"),
-            "python" => include_bytes!("../assets/python.svg"),
             "wordmark-initial" => include_bytes!("../assets/wordmark-initial.svg"),
             "wordmark-letters" => include_bytes!("../assets/wordmark-letters.svg"),
-            "at" => include_bytes!("../assets/at.svg"),
-            "star" => include_bytes!("../assets/star.svg"),
-            "shield-off" => include_bytes!("../assets/shield-off.svg"),
-            "compose" => include_bytes!("../assets/compose.svg"),
-            "filter" => include_bytes!("../assets/filter.svg"),
-            "checks" => include_bytes!("../assets/checks.svg"),
-            "mic" => include_bytes!("../assets/mic.svg"),
-            "gauge" => include_bytes!("../assets/gauge.svg"),
-            "question" => include_bytes!("../assets/question.svg"),
-            "offline" => include_bytes!("../assets/offline.svg"),
-            "compact" => include_bytes!("../assets/compact.svg"),
-            "star-fill" => include_bytes!("../assets/star-fill.svg"),
-            "split" => include_bytes!("../assets/split.svg"),
             "glyph" => include_bytes!("../assets/glyph.svg"),
-            "more" => include_bytes!("../assets/more.svg"),
-            "expand" => include_bytes!("../assets/expand.svg"),
-            "shrink" => include_bytes!("../assets/shrink.svg"),
-            "queue" => include_bytes!("../assets/queue.svg"),
-            "expand6" => include_bytes!("../assets/expand6.svg"),
-            "command-key" => include_bytes!("../assets/command-key.svg"),
-            "key7" => include_bytes!("../assets/key7.svg"),
-            "plug7" => include_bytes!("../assets/plug7.svg"),
             _ => {
-                return Ok(rune::load(path)
+                return Ok(lunicons::load(path)
                     .or_else(|| icons::load(path))
                     .map(Cow::Borrowed));
             }
@@ -106,7 +83,7 @@ pub fn tinted_action(key: &'static str, hint: &'static str, ink: u32) -> Statefu
             .bg(rgb(0x171719))
             .into_any_element(),
         _ if disabled || primary => glyph(key, 17., ink).into_any_element(),
-        _ => rune::control(
+        _ => lunicons::control(
             key,
             17.,
             if ink == ICE { 0xb5c1ce } else { ink },
@@ -116,7 +93,7 @@ pub fn tinted_action(key: &'static str, hint: &'static str, ink: u32) -> Statefu
     };
     row()
         .id(key)
-        .group(rune::GROUP)
+        .group(lunicons::GROUP)
         .size(px(32.))
         .flex_shrink_0()
         .rounded_lg()
@@ -185,42 +162,56 @@ pub fn mono(cx: &App) -> &'static str {
     })
 }
 pub use crate::motion::orb;
-/// Share of the context in use: a thin track and an arc from the top.
+/// Part of a circle, clockwise from the top.
+fn arc(center: Point<Pixels>, radius: f32, thick: f32, end: f32, color: Rgba, w: &mut Window) {
+    sweep(center, radius, thick, 0., end, color, w)
+}
+/// Part of a circle from anywhere, in turns.
+pub fn sweep(
+    center: Point<Pixels>,
+    radius: f32,
+    thick: f32,
+    from: f32,
+    length: f32,
+    color: Rgba,
+    w: &mut Window,
+) {
+    let at = |turn: f32| {
+        let (sn, cs) = ((from + turn) * std::f32::consts::TAU).sin_cos();
+        center + point(px(sn * radius), px(-cs * radius))
+    };
+    let end = length.min(0.9999);
+    let mut path = PathBuilder::stroke(px(thick));
+    path.move_to(at(0.));
+    // Two halves: a full turn has no direction as a single arc.
+    let radii = point(px(radius), px(radius));
+    path.arc_to(radii, px(0.), false, true, at(end / 2.));
+    path.arc_to(radii, px(0.), false, true, at(end));
+    if let Ok(path) = path.build() {
+        w.paint_path(path, color)
+    }
+}
+/// A thin track and the filled part over it. Several fit in one another: each
+/// one needs a parent with its own id, for its animation.
+pub fn circle(radius: f32, thick: f32, ratio: f32, ink: u32) -> Canvas<()> {
+    canvas(
+        |_, _, _| (),
+        move |b, _, w, _| {
+            let ratio = motion::meter(ratio, w);
+            arc(b.center(), radius, thick, 1., rgba(0xffffff26), w);
+            if ratio > 0.004 {
+                arc(b.center(), radius, thick, ratio, rgb(ink), w);
+            }
+        },
+    )
+}
+/// Share of the context in use.
 pub fn ring(usage: Option<(u64, u64)>) -> impl IntoElement {
     let ratio = usage
         .map(|(t, w)| t as f32 / w.max(1) as f32)
         .unwrap_or_default()
         .min(1.);
-    canvas(
-        |_, _, _| (),
-        move |b, _, w, _| {
-            let ratio = motion::meter(ratio, w);
-            let radius = 6.25;
-            let at = |turn: f32| {
-                let (sn, cs) = (turn * std::f32::consts::TAU).sin_cos();
-                b.center() + point(px(sn * radius), px(-cs * radius))
-            };
-            let mut arc = |end: f32, color: Rgba| {
-                let mut path = PathBuilder::stroke(px(1.75));
-                path.move_to(at(0.));
-                // Two halves: a full turn has no direction as a single arc.
-                let radii = point(px(radius), px(radius));
-                path.arc_to(radii, px(0.), false, true, at(end / 2.));
-                path.arc_to(radii, px(0.), false, true, at(end));
-                if let Ok(path) = path.build() {
-                    w.paint_path(path, color)
-                }
-            };
-            arc(0.9999, rgba(0xffffff26));
-            if ratio > 0.004 {
-                arc(
-                    ratio.min(0.9999),
-                    rgb(if ratio > 0.85 { 0xf6c991 } else { ICE }),
-                );
-            }
-        },
-    )
-    .size(px(18.))
+    circle(6.25, 1.75, ratio, if ratio > 0.85 { 0xf6c991 } else { ICE }).size(px(18.))
 }
 /// Quiet square control of the composer and the pill.
 pub fn square(id: &'static str, key: &'static str) -> Stateful<Div> {

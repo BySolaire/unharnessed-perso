@@ -22,18 +22,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: actions/cache@v4
+      # The nearest build of before, even from another version of the app.
+      - uses: actions/cache/restore@v4
+        id: cache
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
           key: ${{ matrix.machine }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ matrix.machine }}-
       - name: Tests
         run: cargo test --locked
       - name: DMG
+        id: build
         if: ${{ !cancelled() }}
         run: bash bundle.sh
+      # Kept as soon as everything is compiled: a trial that fails later costs nothing.
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: First launch
         if: ${{ !cancelled() }}
         run: bash scripts/essai-macos.sh

@@ -78,13 +78,11 @@ impl Desk {
                         .justify_center()
                         .items_center()
                         .gap_3()
-                        .child(
-                            row()
-                                .rounded_xl()
-                                .p_3()
-                                .bg(rgb(PANEL))
-                                .child(rune::illustration("glass-history", "history", 38., ICE)),
-                        )
+                        .child(row().rounded_xl().p_3().bg(rgb(PANEL)).child(ui::glyph(
+                            "history-two-tone",
+                            38.,
+                            ICE,
+                        )))
                         .child(
                             div()
                                 .text_size(px(18.))
@@ -116,14 +114,14 @@ impl Desk {
                         .is_some_and(|i| !self.chats[i].dormant);
                     row()
                         .id(("saved", i))
-                        .group(rune::GROUP)
+                        .group(lunicons::GROUP)
                         .flex_shrink_0()
                         .gap_3()
                         .rounded_lg()
                         .p_3()
                         .cursor_pointer()
                         .child(motion::surface(8., 0x1d262e, None))
-                        .child(rune::control("thread", 15., DIM, opened))
+                        .child(lunicons::control("thread", 15., DIM, opened))
                         .child(label(r.date.clone()))
                         .child(div().flex_1().truncate().child(r.title.clone()))
                         .child(

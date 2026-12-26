@@ -20,7 +20,7 @@ app="$work/Unharnessed Perso.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/atelier-perso "$app/Contents/MacOS/Unharnessed Perso.next"
 mv -f "$app/Contents/MacOS/Unharnessed Perso.next" "$app/Contents/MacOS/Unharnessed Perso"
-cp LICENSE LICENSE-GPUI assets/LICENSE-Alacritty assets/LICENSE-Icons assets/LICENSE-Rune assets/LICENSE-Similar assets/LICENSE-uv assets/OFL.txt assets/LICENSE-Unharnessed "$app/Contents/Resources/"
+cp LICENSE LICENSE-GPUI assets/LICENSE-Alacritty assets/LICENSE-Icons assets/LICENSE-Lunicons assets/LICENSE-Similar assets/LICENSE-uv assets/OFL.txt assets/LICENSE-Unharnessed "$app/Contents/Resources/"
 # The CLI and uv, so that nothing else has to be installed.
 bash scripts/engine.sh "$app/Contents/Resources/engine"
 iconset=target/AppIcon.iconset
@@ -38,7 +38,7 @@ cat > "$app/Contents/Info.plist" <<EOF
 <key>CFBundleExecutable</key><string>Unharnessed Perso</string>
 <key>CFBundleIdentifier</key><string>local.unharnessed.desktop.perso</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>37</string>
+<key>CFBundleVersion</key><string>38</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleDevelopmentRegion</key><string>fr</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>

@@ -50,7 +50,12 @@ pub fn active(w: &Window) -> bool {
 pub fn ease(t: f32) -> f32 {
     1. - (1. - t.clamp(0., 1.)).powi(4)
 }
-pub fn appear(element: Div, key: impl Into<ElementId>, ms: u64, dy: f32) -> AnyElement {
+pub fn appear<E: Styled + IntoElement + 'static>(
+    element: E,
+    key: impl Into<ElementId>,
+    ms: u64,
+    dy: f32,
+) -> AnyElement {
     if reduce() {
         return element.into_any_element();
     }
@@ -360,7 +365,7 @@ mod tests {
         assert_eq!(super::mix(0x212932, super::ICE, 2.), super::rgb(super::ICE));
     }
     #[test]
-    fn rune_first_frame_reversal_and_reduced_motion() {
+    fn icon_first_frame_reversal_and_reduced_motion() {
         let mut s = Slide::<150>::default();
         let t = Instant::now();
         assert_eq!(s.advance(true, t, false), 1.);
@@ -547,7 +552,7 @@ pub fn menu_cursor(selected: bool) -> impl IntoElement {
 // A non-occluding first child, under the label. GPUI resolves hover against the
 // parent group, including clipping, menus and the entire padded hit target.
 pub fn surface(radius: f32, hover: u32, selected: Option<u32>) -> Stateful<Div> {
-    group_surface(rune::GROUP.into(), radius, hover, selected)
+    group_surface(lunicons::GROUP.into(), radius, hover, selected)
 }
 pub fn group_surface(
     group: SharedString,

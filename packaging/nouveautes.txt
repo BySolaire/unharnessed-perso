@@ -1,1 +1,6 @@
-Mises à jour intégrées : l’app te propose la suivante toute seule
+Quotas restants de Claude, ChatGPT et Grok, en bas à gauche
+Pull requests suivies dans le fil, jusqu’à la fusion
+Réponse suggérée en gris : Tab la reprend
+Clic droit sur un fil : plus tard, dupliquer, détacher…
+Corrigé : les longs fils avec Opus 5.6 se condensent de nouveau
+Retiré : Gemini par abonnement, interdit par Google hors de ses apps

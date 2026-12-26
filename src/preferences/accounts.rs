@@ -1,5 +1,6 @@
 //! Which accounts are connected, for the first launch and for the composer. Only
-//! names and states are kept here: the CLI owns every key.
+//! names and states are kept here: the CLI owns every key. Only `quota.rs` reads
+//! its access tokens, to ask what is left.
 use super::*;
 use std::sync::{
     Mutex,
@@ -14,10 +15,9 @@ pub struct Account {
     warning: String,
 }
 /// Offered first: what most people already pay for.
-pub const USUAL: [(&str, &str, &str); 5] = [
+pub const USUAL: [(&str, &str, &str); 4] = [
     ("anthropic", "Claude", "Abonnement Pro ou Max"),
     ("openai-codex", "ChatGPT", "Abonnement Plus ou Pro"),
-    ("google-antigravity", "Gemini", "Google AI Pro ou Ultra"),
     ("github-copilot", "GitHub Copilot", "Abonnement Copilot"),
     ("xai", "Grok", "Compte xAI"),
 ];

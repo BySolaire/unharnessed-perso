@@ -119,6 +119,13 @@ impl ClosedTabs {
         valid.reverse();
         Self(valid)
     }
+    pub fn renumber(&mut self, place: impl Fn(usize) -> Option<usize>) {
+        self.0.retain_mut(|t| {
+            let to = place(t.index);
+            t.index = to.unwrap_or(t.index);
+            to.is_some()
+        });
+    }
     pub fn last(&self) -> Option<usize> {
         self.0.last().map(|t| t.index)
     }
@@ -171,14 +178,14 @@ impl Render for Lift {
 fn icon(id: &'static str, tip: &'static str, selected: bool) -> Stateful<Div> {
     row()
         .id(id)
-        .group(rune::GROUP)
+        .group(lunicons::GROUP)
         .size(px(35.))
         .justify_center()
         .flex_shrink_0()
         .cursor_pointer()
         .rounded(px(10.))
         .child(motion::surface(10., 0x272729, selected.then_some(0x313133)))
-        .child(rune::control(
+        .child(lunicons::control(
             id,
             18.,
             if selected { ICE } else { look::SOFT },
@@ -191,6 +198,10 @@ impl Desk {
     // background sessions or implicit cancellation of a running job.
     pub fn hide_tab(&mut self, ix: usize, w: &mut Window, cx: &mut Context<Self>) {
         if self.composing(cx) {
+            return;
+        }
+        if self.solo && self.tabs == [ix] {
+            self.leave(w, cx);
             return;
         }
         let Some(n) = self.closed_tabs.hide(&mut self.tabs, ix) else {
@@ -220,6 +231,10 @@ impl Desk {
         self.reveal_tab(index, w, cx);
     }
 
+    /// Room kept on the left: a detached thread has no rail.
+    pub fn rail_room(&self, w: &Window) -> f32 {
+        if self.solo { 0. } else { rail_width(w) }
+    }
     pub fn strip(&self, rail: f32, cx: &mut Context<Self>) -> Div {
         let current = self.chats.get(self.index).filter(|c| !c.dormant);
         let waiting = self.chats.iter().any(|c| c.run.permission.is_some());
@@ -262,6 +277,7 @@ impl Desk {
                     .on_click(cx.listener(|s, _, w, cx| s.missions(w, cx))),
             )
             .child(div().flex_1())
+            .children(self.quota_dials(cx))
             .when(
                 !motion::reduce() && current.is_none_or(|c| !c.browsing && c.log.is_empty()),
                 |d| {
@@ -296,10 +312,12 @@ impl Desk {
             .w(px(offset))
             .pl(px(if sys::WINDOWS { 10. } else { 87. }))
             .flex_shrink_0()
-            .child(
-                ui::tinted_action("sidebar", "Projets  ⌘ B", if open { TEXT } else { DIM })
-                    .on_click(cx.listener(|s, _, w, cx| s.toggle_nav(w, cx))),
-            );
+            .when(!self.solo, |d| {
+                d.child(
+                    ui::tinted_action("sidebar", "Projets  ⌘ B", if open { TEXT } else { DIM })
+                        .on_click(cx.listener(|s, _, w, cx| s.toggle_nav(w, cx))),
+                )
+            });
         if self.route.available(true) || self.route.available(false) {
             for back in [true, false] {
                 lead = lead.child(
@@ -374,14 +392,14 @@ impl Desk {
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |s, e: &MouseDownEvent, w, cx| {
-                        s.context(i, e.position, w, cx)
+                        s.context(i, true, e.position, w, cx)
                     }),
                 )
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |s, e: &MouseDownEvent, w, cx| {
                         if sys::context_click(&e.modifiers) {
-                            s.context(i, e.position, w, cx)
+                            s.context(i, true, e.position, w, cx)
                         }
                     }),
                 )

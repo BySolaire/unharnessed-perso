@@ -17,13 +17,13 @@ fn color_icon(asset: &'static str, mono: &'static str, sz: f32, tint: u32) -> Im
 }
 impl Mark {
     pub fn small(self, sz: f32) -> Div {
-        let (_, _, color) = catalog::palette(self.0);
         let mut d = row().size(px(sz)).justify_center().flex_shrink_0();
+        if catalog::PICTURES.contains(&self.0) {
+            return d.child(color_icon(self.0, "mcp", sz, self.1));
+        }
         // Our logo fills its box; brand icons keep a margin.
         let sz = if self.0 == "glyph" { sz * 0.78 } else { sz };
-        if let Some(asset) =
-            color.filter(|_| matches!(self.0, "gemini" | "azure" | "lovable" | "vllm"))
-        {
+        if let Some(asset) = catalog::vivid(self.0) {
             d = d.child(color_icon(asset, self.0, sz, self.1))
         } else {
             d = d.child(ui::glyph(self.0, sz, self.1))
@@ -31,6 +31,9 @@ impl Mark {
         d
     }
     pub fn badge(self, sz: f32) -> Div {
+        if catalog::PICTURES.contains(&self.0) {
+            return self.small(sz);
+        }
         let (bg, fg, asset) = catalog::palette(self.0);
         let side = (sz
             * if matches!(self.0, "vercel" | "xai" | "zai" | "kimi") {
@@ -57,8 +60,13 @@ pub fn brand(k: &'static str) -> Mark {
         "claude" => crate::look::CLAUDE,
         "openai" | "xai" | "grok" | "anthropic" | "github" | "githubcopilot" | "ollama" => 0xe3e3e5,
         "mistral" => 0xff9958,
-        "deepseek" | "meta" | "gemma" => 0x799dff,
-        "qwen" => 0xa494ff,
+        "deepseek" => 0x5f7aff,
+        "meta" | "gemma" => 0x799dff,
+        // Its blue, lighter: the exact one is hard to read on a dark background.
+        "qwen" => 0x5b74ff,
+        "groq" => 0xff5a26,
+        "cloudflare" | "workersai" => 0xf6821f,
+        "cerebras" => 0xf15a29,
         "openrouter" => 0xc8ff66,
         "huggingface" => 0xffd871,
         "nvidia" => 0x9bd942,
@@ -273,6 +281,8 @@ mod tests {
     #[test]
     fn services_are_not_asset_paths() {
         assert_eq!(provider("openai-codex", false).0, "openai");
+        assert_eq!(provider("anthropic", false).0, "claude");
+        assert_eq!(provider("xai", false).0, "grok");
         assert_eq!(provider("custom", true).0, "monitor");
         assert_eq!(service("mcp:github").0, "github");
         assert_eq!(service("@modelcontextprotocol/server-Linear").0, "linear");
@@ -401,6 +411,17 @@ mod tests {
             if let Some(extra) = catalog::palette(key).2 {
                 assert!(load(extra).is_some(), "{extra}")
             }
+            if let Some(extra) = catalog::vivid(key) {
+                assert!(load(extra).is_some(), "{extra}")
+            }
         }
+        for key in catalog::PICTURES {
+            assert!(
+                load(key).is_some_and(|b| b.starts_with(b"\x89PNG")),
+                "{key}"
+            );
+            assert_eq!(service(key).0, key);
+        }
+        assert_eq!(service("vanta-eu").0, "vanta");
     }
 }

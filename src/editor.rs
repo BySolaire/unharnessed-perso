@@ -1606,7 +1606,7 @@ impl Measure {
     }
 }
 pub const LINE: f32 = 22.;
-const SIZE: f32 = 14.5;
+pub const SIZE: f32 = 14.5;
 fn row_limit(compact: bool) -> usize {
     if compact { 4 } else { LIMIT }
 }

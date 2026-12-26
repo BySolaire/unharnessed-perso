@@ -56,6 +56,7 @@ pub fn read(root: &Path) -> Facts {
 }
 impl Chat {
     pub fn read_facts(&mut self) {
+        self.pr_stir();
         let root = self.path.clone();
         let (tx, rx) = channel();
         self.facts_job = Some(rx);
@@ -161,7 +162,7 @@ impl Desk {
                 );
         } else {
             card = card.child(if sys::has_git() {
-                entry("card-plain", "files6", false).child(pill::soft("Hors dépôt Git"))
+                entry("card-plain", "folder", false).child(pill::soft("Hors dépôt Git"))
             } else {
                 entry("card-git", "branch6", true)
                     .child(div().flex_1().child("Installer Git"))
@@ -230,6 +231,9 @@ impl Desk {
                             })),
                     ),
             )
+        }
+        if let Some(quota) = quota::card(c.value("model")) {
+            card = card.child(rule()).child(quota)
         }
         if let Some(cost) = c.run.usage.cost.filter(|v| *v > 0.) {
             card = card.child(

@@ -426,6 +426,15 @@ fn saved_lines(
     Some(rows)
 }
 
+/// The messages of a saved session, as `Vous` or `Unharnessed`.
+pub fn talk(saved: &Saved) -> Vec<(String, String)> {
+    let never = AtomicBool::new(false);
+    saved_lines(saved, &mut Budget::default(), &never, &mut false)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|l| (l.author.label().to_owned(), l.text))
+        .collect()
+}
 pub fn run(batch: Batch, query: &str, cancel: &AtomicBool) -> Results {
     let mut result = Results {
         partial: batch.partial,
@@ -687,6 +696,14 @@ mod tests {
             .join("\n");
         let (_d, s) = session(&data);
         let original = fs::read(&s.path).unwrap();
+        let say = |who: &str, text: &str| (who.to_owned(), text.to_owned());
+        assert_eq!(
+            super::talk(&s),
+            [
+                say("Vous", "Un exemple"),
+                say("Unharnessed", "Bleu glacier")
+            ]
+        );
         let r = saved(s, "bleu glacier");
         let p = r.rows[0].passage.as_ref().unwrap();
         assert!(!r.partial && p.live_index.is_none());

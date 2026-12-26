@@ -312,6 +312,19 @@ fn handover(log: &[(&str, String)], seen: usize, prompt: usize) -> Option<String
 }
 
 impl Chat {
+    /// Whether this session of the CLI belongs to this thread.
+    pub fn holds(&self, session: &str) -> bool {
+        self.saved_id == session || self.team.members.iter().any(|m| m.session == session)
+    }
+    /// Every session of the CLI behind this thread.
+    pub fn sessions(&self) -> Vec<String> {
+        let members = self.team.members.iter().map(|m| &m.session);
+        let mut all: Vec<String> = members.chain([&self.saved_id]).cloned().collect();
+        all.sort();
+        all.dedup();
+        all.retain(|id| !id.is_empty());
+        all
+    }
     pub fn shared(&self) -> bool {
         !self.team.members.is_empty()
     }
@@ -689,6 +702,7 @@ fn known(role: &str) -> Option<&'static str> {
     .find(|r| *r == role)
 }
 enum Job {
+    Remove(PathBuf),
     Write(PathBuf, Vec<u8>),
     Barrier(Sender<()>),
 }
@@ -707,6 +721,13 @@ static WRITER: LazyLock<Sender<Job>> = LazyLock::new(|| {
                         eprintln!("Conversation non enregistrée : {e}")
                     }
                 }
+                Job::Remove(path) => {
+                    if let Err(e) = std::fs::remove_file(&path)
+                        && e.kind() != std::io::ErrorKind::NotFound
+                    {
+                        eprintln!("Conversation non effacée : {e}")
+                    }
+                }
                 Job::Barrier(done) => {
                     let _ = done.send(());
                 }
@@ -719,6 +740,12 @@ pub fn flush() {
     let (tx, rx) = channel();
     if WRITER.send(Job::Barrier(tx)).is_ok() {
         let _ = rx.recv_timeout(Duration::from_secs(5));
+    }
+}
+/// Erase the transcript of a shared conversation.
+pub fn forget(thread: &str) {
+    if let Some(file) = workspace::directory().and_then(|d| thread_file(&d, thread)) {
+        let _ = WRITER.send(Job::Remove(file));
     }
 }
 fn thread_file(dir: &Path, id: &str) -> Option<PathBuf> {
@@ -773,6 +800,21 @@ impl Chat {
         if let (Some(file), Some(bytes)) = (file, self.page()) {
             let _ = WRITER.send(Job::Write(file, bytes));
         }
+    }
+    /// Give this conversation to a new thread. Its agents start new sessions,
+    /// which receive what was said with their next message.
+    pub fn hand_copy(&self, other: &mut Chat) -> bool {
+        if !self.page().is_some_and(|raw| other.reopen(&raw)) {
+            return false;
+        }
+        for m in &mut other.team.members {
+            *m = Member {
+                role: std::mem::take(&mut m.role),
+                ..Default::default()
+            };
+        }
+        other.record();
+        true
     }
     pub fn recall(&mut self) -> bool {
         let Some(file) = workspace::directory().and_then(|d| thread_file(&d, &self.meta.thread))

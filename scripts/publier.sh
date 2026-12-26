@@ -18,15 +18,22 @@ there=$(gh api "repos/$repo/contents/Cargo.toml?ref=$sha" --jq .content | base64
 if gh release view "v$version" -R "$repo" >/dev/null 2>&1; then echo "La $version est déjà publiée" >&2; exit 1; fi
 
 work=$(mktemp -d); trap 'rm -rf -- "$work"' EXIT
-take() { # <workflow> <artefact>
-  local run
-  run=$(gh run list -R "$repo" --workflow "$1" --commit "$sha" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-  [[ $run =~ ^[0-9]+$ ]] || { echo "Pas d'essai réussi de $1 pour ${sha:0:8}" >&2; exit 1; }
-  gh run download "$run" -R "$repo" -n "$2" -D "$work/$2"
-  cp "$work/$2/dist/$version"/Unharnessed-Perso-"$version"-* "$work/"
+# Le travail qui a fabriqué les fichiers doit avoir tout réussi. Un autre du même
+# essai peut manquer : GitHub n'a pas toujours une deuxième machine à prêter.
+take() { # <workflow> <travail> <artefact>
+  local run passed
+  run=$(gh run list -R "$repo" --workflow "$1" --commit "$sha" --limit 1 --json databaseId --jq '.[0].databaseId')
+  [[ $run =~ ^[0-9]+$ ]] || { echo "Pas d'essai de $1 pour ${sha:0:8}" >&2; exit 1; }
+  passed=$(gh run view "$run" -R "$repo" --json jobs --jq ".jobs[] | select(.name == \"$2\") | .conclusion")
+  [[ $passed == success ]] || { echo "« $2 » n'a pas réussi dans $1 : ${passed:-en cours}" >&2; exit 1; }
+  if gh run view "$run" -R "$repo" --json jobs --jq '.jobs[].conclusion' | grep -q failure; then
+    echo "Un essai de $1 a échoué" >&2; exit 1
+  fi
+  gh run download "$run" -R "$repo" -n "$3" -D "$work/$3"
+  cp "$work/$3/dist/$version"/Unharnessed-Perso-"$version"-* "$work/"
 }
-take macos.yml Unharnessed-Perso-xcode-27
-take windows.yml Unharnessed-Perso-windows-x64
+take macos.yml "app (xcode-27)" Unharnessed-Perso-xcode-27
+take windows.yml app Unharnessed-Perso-windows-x64
 base="Unharnessed-Perso-$version"
 mac="$base-macos-arm64" win="$base-windows-x64-setup.exe"
 (cd "$work" && shasum -a 256 -c "$mac.zip.sha256" "$mac.dmg.sha256" "$win.sha256")

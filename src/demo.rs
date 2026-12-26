@@ -52,6 +52,31 @@ pub fn start(w: &mut Window, cx: &mut Context<Desk>) {
                         let n = |v: &str| px(v.parse().unwrap_or(600.));
                         w.resize(size(n(x), n(y)))
                     }
+                    // The menu of a thread as Windows draws it, and what it does.
+                    "menu" => {
+                        let items = s.thread_menu(i, arg == "tab");
+                        s.open_menu(i, items, point(px(160.), px(60.)), w, cx)
+                    }
+                    "act" => {
+                        use menu::{Act, What};
+                        let (n, name) = arg.split_once(' ').unwrap_or(("0", arg));
+                        let i = n.parse().unwrap_or(i);
+                        let act = match name.split_once(' ').unwrap_or((name, "")) {
+                            ("unread", _) => Act::Unread,
+                            ("aside", n) => Act::Later(pill::now() + n.parse().unwrap_or(9000)),
+                            ("model", id) => Act::Model(models::resolve(&models::latest(id))),
+                            ("role", id) => Act::Role(id.into()),
+                            ("fork", _) => Act::Fork(false),
+                            ("worktree", _) => Act::Fork(true),
+                            ("answer", _) => Act::Copy(What::Answer),
+                            ("talk", _) => Act::Copy(What::Talk),
+                            ("terminal", _) => Act::Terminal,
+                            ("detach", _) => Act::Detach,
+                            ("archive", _) => Act::Archive,
+                            _ => Act::Delete,
+                        };
+                        s.act(i, act, w, cx)
+                    }
                     "peek" => s.toggle_peek(w, cx),
                     "orbs" => s.demo_orbs = true,
                     "attach" => s.chats[i].draft.attach_files(vec![arg.into()]),

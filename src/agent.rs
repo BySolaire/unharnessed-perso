@@ -4,9 +4,11 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
+    process::Command,
     sync::mpsc::{self, Receiver, Sender},
     thread,
+    time::{Duration, Instant},
 };
 #[derive(Clone, Debug)]
 pub struct Saved {
@@ -224,18 +226,9 @@ fn reason(error: &Value) -> String {
         None => short.to_owned(),
     }
 }
-fn serve(
-    dir: PathBuf,
-    launch: Launch,
-    commands: Receiver<Input>,
-    reader: Sender<Input>,
-    events: &Sender<Event>,
-    mode: Mode,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let control = mode == Mode::Control;
-    let resume = launch.resume.clone();
+fn process(dir: &Path, launch: &Launch) -> Result<Command, &'static str> {
     let binary = crate::setup::binary().ok_or("CLI absent · ouvre le guide de configuration")?;
-    let mut command = launch.access.command(&binary, &dir)?;
+    let mut command = launch.access.command(&binary, dir)?;
     crate::engine::isolate(&mut command, &binary);
     #[cfg(test)]
     if dir.join(".fixture-agent").is_dir() {
@@ -246,6 +239,109 @@ fn serve(
             .arg(dir.join(".fixture-agent/sessions"));
     }
     command.args(launch.arguments());
+    Ok(command)
+}
+/// A process of its own for one exchange with the CLI, outside of any thread.
+/// It blocks: never on the thread of the interface.
+struct Errand {
+    link: Link,
+    rx: Receiver<Input>,
+    serial: u64,
+}
+impl Errand {
+    fn start(command: Command, dir: &Path) -> Result<Self, String> {
+        let (tx, rx) = mpsc::channel();
+        let link = Link::open(command, dir, tx).map_err(|e| e.to_string())?;
+        let mut errand = Self {
+            link,
+            rx,
+            serial: 0,
+        };
+        errand.call(
+            "initialize",
+            json!({"protocolVersion":1,"clientCapabilities":{}}),
+        )?;
+        Ok(errand)
+    }
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.serial += 1;
+        let id = self.serial;
+        self.link
+            .write(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
+            .map_err(|e| e.to_string())?;
+        let end = Instant::now() + Duration::from_secs(30);
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            match self.rx.recv_timeout(left) {
+                Ok(Input::Packet(v)) if v["id"] == id => {
+                    return match v.get("error") {
+                        Some(e) => Err(reason(e)),
+                        None => Ok(v["result"].clone()),
+                    };
+                }
+                Ok(Input::Packet(_)) => {}
+                Ok(_) => return Err("Connexion au CLI interrompue".into()),
+                Err(_) => return Err("Le CLI n’a pas répondu.".into()),
+            }
+        }
+    }
+}
+/// Copy a saved session into `dir`. The source is only read.
+pub fn fork(source: &Path, dir: &Path, access: Access) -> Result<Saved, String> {
+    let launch = Launch {
+        access,
+        ..Default::default()
+    };
+    let mut command = process(dir, &launch)?;
+    command.arg("--fork").arg(source);
+    let mut errand = Errand::start(command, dir)?;
+    let made = errand.call("session/new", json!({"cwd":dir,"mcpServers":[]}))?;
+    let saved = &made["_meta"]["unharnessed"]["saved"];
+    let (Some(id), Some(file)) = (saved["sessionId"].as_str(), saved["path"].as_str()) else {
+        return Err("Le CLI n’a pas enregistré la copie.".into());
+    };
+    Ok(Saved {
+        id: id.into(),
+        file: file.into(),
+        title: String::new(),
+        date: String::new(),
+    })
+}
+/// Erase saved sessions, through the CLI that owns them.
+pub fn erase(ids: &[String]) -> Result<(), String> {
+    let dir = crate::sys::home().unwrap_or_else(std::env::temp_dir);
+    erase_in(&dir, ids)
+}
+fn erase_in(dir: &Path, ids: &[String]) -> Result<(), String> {
+    let mut errand = Errand::start(process(dir, &Launch::default())?, dir)?;
+    for id in ids {
+        let mut tries = 0;
+        while let Err(why) = errand.call("_unharnessed/sessions/delete", json!({"sessionId":id})) {
+            // Never saved, or already gone.
+            if why.starts_with("No saved conversation") {
+                break;
+            }
+            // The agent that has just been stopped can hold it a little longer.
+            tries += 1;
+            if tries > 12 {
+                return Err(why);
+            }
+            thread::sleep(Duration::from_millis(250));
+        }
+    }
+    Ok(())
+}
+fn serve(
+    dir: PathBuf,
+    launch: Launch,
+    commands: Receiver<Input>,
+    reader: Sender<Input>,
+    events: &Sender<Event>,
+    mode: Mode,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let control = mode == Mode::Control;
+    let resume = launch.resume.clone();
+    let mut command = process(&dir, &launch)?;
     if let Some(r) = &resume {
         command.arg("--resume").arg(&r.file);
     }
@@ -811,6 +907,19 @@ mod tests {
             }
         }
         assert!(found);
-        assert_eq!(std::fs::read(transcript).unwrap(), original);
+        assert_eq!(std::fs::read(&transcript).unwrap(), original);
+        // A copy is made while the source is in use, and lives on its own.
+        let dir = crate::sys::real(temp.path());
+        let copy = fork(&transcript, &dir, Access::Full).unwrap();
+        assert_ne!(copy.id, id);
+        assert!(
+            std::fs::read_to_string(&copy.file)
+                .unwrap()
+                .contains("Bonjour Atelier")
+        );
+        assert_eq!(std::fs::read(&transcript).unwrap(), original);
+        drop(second);
+        erase_in(&dir, &[id.into(), "unknown".into()]).unwrap();
+        assert!(!transcript.exists() && copy.file.exists());
     }
 }

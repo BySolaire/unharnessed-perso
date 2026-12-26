@@ -245,6 +245,36 @@ impl Desk {
                     })),
                 ),
         );
+        body = body.child(section("Rédaction")).child(
+            tile()
+                .id("suggestions")
+                .child(ui::glyph("thread", 18., DIM))
+                .child(desc(
+                    "Réponses suggérées",
+                    "Ta prochaine réponse probable, en gris · Tab pour la reprendre · une petite requête par tour",
+                ))
+                .child(
+                    ui::toggle(self.suggest).on_click(cx.listener(|s, _, _, cx| {
+                        s.suggest = !s.suggest;
+                        cx.notify()
+                    })),
+                ),
+        );
+        body = body.child(section("Quotas")).child(
+            tile()
+                .id("quota-alerts")
+                .child(ui::glyph("gauge", 18., DIM))
+                .child(desc(
+                    "Alertes",
+                    "Quand une limite ne tiendra pas, ou qu’une réinitialisation ChatGPT expire",
+                ))
+                .child(
+                    ui::toggle(self.quota_alerts).on_click(cx.listener(|s, _, _, cx| {
+                        s.quota_alerts = !s.quota_alerts;
+                        cx.notify()
+                    })),
+                ),
+        );
         let values = &p.data["values"];
         for (i, (key, name, detail)) in FLAGS.iter().copied().enumerate() {
             if matches!(i, 0 | 1 | 4) {
@@ -337,7 +367,7 @@ impl Desk {
                             .rounded_md()
                             .px_2()
                             .py_2()
-                            .group(rune::GROUP)
+                            .group(lunicons::GROUP)
                             .when(can, |d| d.cursor_pointer())
                             .child(motion::surface(7., 0x252529, active.then_some(SELECT)))
                             .child(icons::effort(&val).small(13.))
@@ -613,7 +643,19 @@ impl Desk {
                 }
                 _ => {}
             }
-            body = body.child(item)
+            let quota = (p.page == Providers && active && v["login"] == "browser")
+                .then(|| quota::account(&strv(v, "id")))
+                .flatten();
+            body = body.child(match quota {
+                Some(quota) => col()
+                    .flex_shrink_0()
+                    .border_b_1()
+                    .border_color(rgba(0xffffff0f))
+                    .child(item.border_b_0())
+                    .child(quota)
+                    .into_any_element(),
+                None => item.into_any_element(),
+            })
         }
         more(body, n, p, cx)
     }
@@ -940,6 +982,7 @@ impl Desk {
                         |d| {
                             d.child(ui::action("refresh6", "Actualiser").on_click(cx.listener(
                                 |s, _, _, cx| {
+                                    quota::refresh();
                                     s.panel_mut().load();
                                     cx.notify()
                                 },
@@ -1198,14 +1241,14 @@ impl Desk {
                 let (name, icon, about, _) = page.info();
                 let line = row()
                     .id(("section", i))
-                    .group(rune::GROUP)
+                    .group(lunicons::GROUP)
                     .h(px(40.))
                     .px(px(10.))
                     .gap(px(12.))
                     .rounded(px(9.))
                     .cursor_pointer()
                     .hover(|d| d.bg(rgba(0xffffff0b)))
-                    .child(rune::control(icon, 17., look::SOFT, false))
+                    .child(lunicons::control(icon, 17., look::SOFT, false))
                     .child(div().text_size(px(14.)).whitespace_nowrap().child(name))
                     .child(
                         label(about)
@@ -1256,7 +1299,7 @@ impl Desk {
     pub fn settings_page(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (_, left, _) = self.layout(w);
         let rail = chrome::rail_width(w);
-        let side = f32::from(w.viewport_size().width) > 980.;
+        let side = !self.solo && f32::from(w.viewport_size().width) > 980.;
         let index = self.settings.as_ref().is_none_or(|p| p.index);
         let bar = row()
             .h(px(chrome::HEIGHT))
@@ -1311,7 +1354,7 @@ impl Desk {
                     .min_h_0()
                     .w_full()
                     .items_start()
-                    .child(self.strip(rail, cx))
+                    .when(!self.solo, |d| d.child(self.strip(rail, cx)))
                     .children(threads)
                     .child(
                         div()

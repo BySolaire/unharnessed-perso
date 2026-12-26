@@ -326,14 +326,14 @@ impl Desk {
             filters = filters.child(
                 row()
                     .id(("finder-filter", usize::from(star)))
-                    .group(rune::GROUP)
+                    .group(lunicons::GROUP)
                     .cursor_pointer()
                     .gap_2()
                     .px_2()
                     .rounded_md()
                     .h(px(27.))
                     .child(motion::surface(7., 0x2a2a2e, active.then_some(0x29343b)))
-                    .child(rune::control(key, 14., DIM, active))
+                    .child(lunicons::control(key, 14., DIM, active))
                     .child(
                         label(title)
                             .text_size(px(13.))
@@ -439,7 +439,7 @@ impl Desk {
             };
             let target = row()
                 .id(("found-target", i))
-                .group(rune::GROUP)
+                .group(lunicons::GROUP)
                 .cursor_pointer()
                 .flex_1()
                 .min_w_0()
@@ -450,7 +450,7 @@ impl Desk {
                 .child(if c.run.start.is_some() {
                     ui::orb().into_any_element()
                 } else {
-                    rune::control(if c.dormant { "clock" } else { "thread" }, 17., DIM, active)
+                    lunicons::control(if c.dormant { "clock" } else { "thread" }, 17., DIM, active)
                         .into_any_element()
                 })
                 .child(

@@ -123,7 +123,7 @@ fn logos(marks: &[icons::Mark]) -> Div {
 }
 /// A long title fades out instead of ending with dots. The sidebar is
 /// translucent: the letters themselves fade, nothing is painted over them.
-fn faded(title: String, room: f32, size: f32, cx: &App) -> StyledText {
+pub fn faded(title: String, room: f32, size: f32, cx: &App) -> StyledText {
     const TAIL: usize = 7;
     let full = title.len();
     let shown = cx
@@ -212,7 +212,7 @@ impl Desk {
         };
         row()
             .id("new-thread")
-            .group(rune::GROUP)
+            .group(lunicons::GROUP)
             .relative()
             .h(px(34.))
             .px(px(10.))
@@ -220,7 +220,7 @@ impl Desk {
             .flex_shrink_0()
             .cursor_pointer()
             .child(motion::surface(8., 0x29292b, None))
-            .child(rune::control("compose", 17., TEXT, false))
+            .child(lunicons::control("compose", 17., TEXT, false))
             .child(
                 div()
                     .text_size(px(14.))
@@ -301,7 +301,7 @@ impl Desk {
             .child(
                 row()
                     .id(("folder", key * 2 + recent.is_some() as usize))
-                    .group(rune::GROUP)
+                    .group(lunicons::GROUP)
                     .relative()
                     .flex_1()
                     .min_w_0()
@@ -310,7 +310,7 @@ impl Desk {
                     .gap(px(9.))
                     .cursor_pointer()
                     .child(motion::surface(8., 0x29292b, None))
-                    .child(rune::control("folder", 16., look::SOFT, false))
+                    .child(lunicons::control("folder", 16., look::SOFT, false))
                     .child(
                         div()
                             .min_w_0()
@@ -343,6 +343,8 @@ impl Desk {
                         .opacity(0.)
                         .group_hover(group, |d| d.opacity(1.))
                         .on_click(cx.listener(move |s, _, w, cx| {
+                            // The row below would fold what this one opens.
+                            cx.stop_propagation();
                             if inside.is_dir() {
                                 s.add(inside.clone(), w, cx)
                             } else {
@@ -382,12 +384,15 @@ impl Desk {
         } else if c.unread {
             let dot = div().size(px(7.)).rounded_full().bg(rgb(look::ACCENT));
             Some(dot.into_any_element())
+        } else if self.elsewhere(i).is_some() {
+            Some(ui::glyph("detach", 13., DIM).into_any_element())
         } else if c.meta.pinned {
             Some(ui::glyph("pin", 12., DIM).into_any_element())
         } else {
             None
         };
         let waiting = c.queue.waiting();
+        let back = (c.meta.until > 0).then(|| pill::clock(c.meta.until));
         let logo = if marks.len() > 1 { 23. } else { 16. };
         // Outer padding of the sidebar, then the row's own, icon and gap.
         let room = width
@@ -397,7 +402,10 @@ impl Desk {
             - 9.
             - 8.
             - if state.is_some() { 24. } else { 0. }
-            - if waiting { 24. } else { 0. };
+            - if waiting { 24. } else { 0. }
+            - back
+                .as_ref()
+                .map_or(0., |t| t.chars().count() as f32 * 6.5 + 9.);
         let ink = if selected || why.is_some() || c.unread {
             TEXT
         } else {
@@ -439,6 +447,14 @@ impl Desk {
                         .text_color(rgb(ICE)),
                 )
             })
+            .when_some(back, |d, time| {
+                d.child(
+                    label(time)
+                        .text_size(px(11.5))
+                        .whitespace_nowrap()
+                        .group_hover(name.clone(), |d| d.opacity(0.)),
+                )
+            })
             .when_some(state, |d, state| {
                 d.child(
                     row()
@@ -462,19 +478,21 @@ impl Desk {
                     .group_hover(name, |d| d.opacity(1.))
                     .on_click(cx.listener(move |s, _, w, cx| {
                         cx.stop_propagation();
-                        s.context(i, w.mouse_position(), w, cx)
+                        s.context(i, false, w.mouse_position(), w, cx)
                     })),
             )
             .tooltip(move |_, cx| cx.new(|_| PathTip(hint.clone())).into())
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |s, e: &MouseDownEvent, w, cx| s.context(i, e.position, w, cx)),
+                cx.listener(move |s, e: &MouseDownEvent, w, cx| {
+                    s.context(i, false, e.position, w, cx)
+                }),
             )
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |s, e: &MouseDownEvent, w, cx| {
                     if sys::context_click(&e.modifiers) {
-                        s.context(i, e.position, w, cx)
+                        s.context(i, false, e.position, w, cx)
                     }
                 }),
             )
@@ -502,8 +520,13 @@ impl Desk {
     fn sections(&self, width: f32, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut groups: Vec<(&PathBuf, Vec<usize>)> = vec![];
         let mut free = vec![];
+        let mut later = vec![];
         for (i, c) in self.chats.iter().enumerate().rev() {
-            if c.meta.archived != self.archived {
+            if c.meta.archived != self.archived || c.meta.deleted {
+                continue;
+            }
+            if c.meta.until > 0 {
+                later.push(i);
                 continue;
             }
             if loose(&c.path) {
@@ -579,6 +602,14 @@ impl Desk {
                 out.push(empty("Aucune discussion").into_any_element())
             }
             for i in self.arranged(free) {
+                out.push(self.thread_row(i, width, 10., cx))
+            }
+        }
+        if !later.is_empty() {
+            let title = row().mt(px(8.)).h(px(32.)).pl(px(10.)).flex_shrink_0();
+            out.push(title.child(heading("Plus tard")).into_any_element());
+            later.sort_by_key(|&i| self.chats[i].meta.until);
+            for i in later {
                 out.push(self.thread_row(i, width, 10., cx))
             }
         }

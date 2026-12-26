@@ -564,6 +564,7 @@ impl Chat {
         row_ix: usize,
         short: bool,
         width: Pixels,
+        w: &mut Window,
         cx: &mut Context<Desk>,
     ) -> AnyElement {
         let range = self.thread.rows.borrow().range(row_ix);
@@ -604,6 +605,8 @@ impl Chat {
             });
         if is_step(role) {
             item = item.child(self.activity(i, range.end, cx));
+        } else if *role == pr::ROLE {
+            item = item.child(self.pr_card(i, width, w, cx));
         } else {
             let block = message(self, i, role, msg, short, cx);
             item = item.child(if live && i + 1 == self.log.len() {
@@ -665,11 +668,11 @@ impl Chat {
     ) -> impl IntoElement + use<> {
         self.thread.sync(&self.log);
         let desk = cx.weak_entity();
-        list(self.thread.state.clone(), move |ix, _, cx| {
+        list(self.thread.state.clone(), move |ix, w, cx| {
             desk.update(cx, |s, cx| {
                 div()
                     .pl(gutter)
-                    .child(s.chats[index].transcript_row(ix, short, width, cx))
+                    .child(s.chats[index].transcript_row(ix, short, width, w, cx))
                     .into_any_element()
             })
             .unwrap_or_else(|_| div().into_any_element())

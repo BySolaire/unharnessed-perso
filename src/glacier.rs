@@ -210,7 +210,7 @@ pub fn landscape(alpha: f32, hero: bool, done: bool, width: f32, height: f32) ->
 pub fn pill(title: &'static str, primary: bool) -> Stateful<Div> {
     row()
         .id(title)
-        .group(rune::GROUP)
+        .group(lunicons::GROUP)
         .flex_shrink_0()
         .h(px(39.))
         .px_4()
@@ -478,7 +478,7 @@ impl Desk {
             ui::glyph("key7", 22., ICE).into_any_element(),
             "Clé API ou autre",
             match others {
-                0 => "OpenRouter, Mistral, modèle local…".into(),
+                0 => "Gemini, OpenRouter, modèle local…".into(),
                 1 => "1 autre accès connecté".into(),
                 n => format!("{n} autres accès connectés").into(),
             },

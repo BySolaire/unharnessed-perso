@@ -13,7 +13,7 @@ pub struct RoleForm {
 fn chip(id: impl Into<ElementId>, text: impl Into<SharedString>, active: bool) -> Stateful<Div> {
     row()
         .id(id)
-        .group(rune::GROUP)
+        .group(lunicons::GROUP)
         .cursor_pointer()
         .gap_2()
         .h(px(32.))

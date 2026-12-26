@@ -103,16 +103,20 @@ impl Page {
     }
     /// The text field keeps the same width whatever buttons stand beside it, so
     /// a draft never wraps again when an agent starts or stops.
-    pub fn field(self, editor: Entity<editor::TextInput>) -> Div {
+    pub fn field(self, editor: Entity<editor::TextInput>, ghost: Option<AnyElement>) -> Div {
+        let top = (self.line() - editor::LINE) / 2. - 4.;
         div()
+            .relative()
             .w(px(self.field_width()))
             .flex_shrink_0()
             .h_full()
             .overflow_hidden()
             .px(px(4.))
             // The face sits low in its line box: centre the letters, not the box.
-            .pt(px((self.line() - editor::LINE) / 2. - 4.))
+            .pt(px(top))
             .child(editor)
+            // Exactly over the first line of the field, padding included.
+            .children(ghost.map(|g| div().absolute().left(px(8.)).top(px(top + 4.)).child(g)))
     }
     pub fn field_width(self) -> f32 {
         self.column - 2. - 16. - 34. - BUTTONS

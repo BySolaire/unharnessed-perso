@@ -33,6 +33,12 @@ pub struct Meta {
     /// Model families that worked here, the last used at the end.
     pub brands: Vec<String>,
     pub access: access::Access,
+    pub unread: bool,
+    /// Set aside until then, in Unix seconds. Zero when it is in the list.
+    pub until: u64,
+    /// Erased. The place stays taken until the next start: every other thread
+    /// is known by its own.
+    pub deleted: bool,
 }
 #[derive(Serialize, Deserialize, PartialEq, Clone)]
 pub struct Entry {
@@ -83,6 +89,13 @@ pub struct Snapshot {
     #[serde(default)]
     pub no_updates: bool,
     #[serde(default)]
+    pub no_quota_alerts: bool,
+    #[serde(default)]
+    pub no_suggestions: bool,
+    /// Warnings already given, so that a restart does not repeat them.
+    #[serde(default)]
+    pub quota_sent: Vec<String>,
+    #[serde(default)]
     pub essential: bool,
 }
 impl Default for Snapshot {
@@ -104,6 +117,9 @@ impl Default for Snapshot {
             access: Default::default(),
             field_paused: false,
             no_updates: false,
+            no_quota_alerts: false,
+            no_suggestions: false,
+            quota_sent: vec![],
             mat: false,
             essential: true,
         }
@@ -211,6 +227,27 @@ impl Snapshot {
                 Ok((state, true))
             }
         }
+    }
+    /// Leave erased threads out, and give the others the place they will have.
+    fn sweep(&mut self) {
+        if !self.entries.iter().any(|e| e.meta.deleted) {
+            return;
+        }
+        let mut next = 0;
+        let places: Vec<Option<usize>> = self
+            .entries
+            .iter()
+            .map(|e| {
+                let kept = !e.meta.deleted;
+                next += kept as usize;
+                kept.then(|| next - 1)
+            })
+            .collect();
+        let place = |i: usize| places.get(i).copied().flatten();
+        self.entries.retain(|e| !e.meta.deleted);
+        self.selected = self.selected.and_then(place);
+        self.tabs = self.tabs.iter().filter_map(|&i| place(i)).collect();
+        self.closed_tabs.renumber(place);
     }
     fn write(&self, path: &Path) -> io::Result<()> {
         let bytes = serde_json::to_vec(self)?;
@@ -348,6 +385,7 @@ impl Desk {
             .map(|c| {
                 let mut meta = c.meta.clone();
                 meta.interrupted |= c.run.start.is_some();
+                meta.unread = c.unread;
                 if c.log.iter().any(|(role, _)| *role == "Vous") {
                     meta.has_messages = true;
                     if meta.name.is_empty() {
@@ -367,26 +405,31 @@ impl Desk {
                 }
             })
             .collect();
-        let snapshot = Snapshot {
+        let front = self.front();
+        let mut snapshot = Snapshot {
             version: 1,
             left: self.left,
             right: self.right,
             collapsed: self.collapsed.clone(),
-            sidebar: self.sidebar,
-            selected: (self.index < self.chats.len()).then_some(self.index),
+            sidebar: front.sidebar,
+            selected: (front.index < self.chats.len()).then_some(front.index),
             entries,
             welcome: self.welcome.read(cx).content.to_string(),
-            tabs: self.tabs.clone(),
-            closed_tabs: self.closed_tabs.clone(),
+            tabs: front.tabs,
+            closed_tabs: front.closed,
             by_status: self.by_status,
             inbox: true,
             threads: true,
             access: self.access,
             field_paused: self.field_paused,
             no_updates: !self.auto_update,
+            no_quota_alerts: !self.quota_alerts,
+            no_suggestions: !self.suggest,
+            quota_sent: self.quota.sent.clone(),
             mat: self.style_mat,
             essential: true,
         };
+        snapshot.sweep();
         if self.store.previous == snapshot
             && self.store.warning.is_none()
             && (!force || self.chats.is_empty())
@@ -425,6 +468,9 @@ impl Desk {
         self.by_status = snapshot.by_status && snapshot.threads;
         self.field_paused = snapshot.field_paused;
         self.auto_update = !snapshot.no_updates;
+        self.quota_alerts = !snapshot.no_quota_alerts;
+        self.suggest = !snapshot.no_suggestions;
+        self.quota.sent = snapshot.quota_sent;
         self.style_mat = snapshot.mat;
         self.left = if !snapshot.essential && snapshot.left == 248. {
             204.
@@ -437,6 +483,7 @@ impl Desk {
         self.collapsed = snapshot.collapsed;
         for entry in snapshot.entries {
             let mut chat = Self::tab(entry.path, entry.draft, cx);
+            chat.unread = entry.meta.unread;
             chat.meta = entry.meta;
             chat.queue = queue::Queue::restore(entry.queue, entry.queue_files);
             chat.saved_id = entry.id;
@@ -473,6 +520,11 @@ impl Desk {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // One thread is never shown twice: its lines are measured for one width.
+        if let Some(window) = self.elsewhere(index) {
+            scenes::raise(window, cx);
+            return;
+        }
         if self.index != index
             && let Some(previous) = self.chats.get_mut(self.index)
         {
@@ -502,6 +554,7 @@ impl Desk {
         c.browsing = false;
         c.meta.archived = false;
         c.unread = false;
+        c.held = false;
         if c.dormant {
             // Reopening a window tab is not permission to start a CLI process,
             // read the project, replay a conversation or resume its queue.
@@ -632,6 +685,39 @@ mod tests {
         assert!(Snapshot::load(&path).is_err());
     }
     #[test]
+    fn erased_threads_leave_without_moving_the_others() {
+        let entry = |id: &str, deleted| Entry {
+            path: "/p".into(),
+            id: id.into(),
+            meta: Meta {
+                deleted,
+                ..Default::default()
+            },
+            draft: String::new(),
+            queue: vec![],
+            queue_files: vec![],
+            dock: false,
+            tab: dock::Tab::Files,
+            layout: Default::default(),
+        };
+        let mut s = Snapshot::default();
+        s.entries = vec![
+            entry("a", false),
+            entry("b", true),
+            entry("c", false),
+            entry("d", false),
+        ];
+        s.tabs = vec![3, 0];
+        s.selected = Some(3);
+        s.closed_tabs =
+            serde_json::from_str(r#"[{"index":1,"slot":0},{"index":2,"slot":1}]"#).unwrap();
+        s.sweep();
+        let ids: Vec<_> = s.entries.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["a", "c", "d"]);
+        assert_eq!((s.tabs, s.selected), (vec![2, 0], Some(2)));
+        assert_eq!(s.closed_tabs.last(), Some(1));
+    }
+    #[test]
     fn missing_transcript_never_starts_an_empty_chat() {
         let dir = tempfile::tempdir().unwrap();
         let mut m = Meta::default();
@@ -735,7 +821,16 @@ mod tests {
         let b = open();
         assert!(!b.writable() && b.warning.is_some());
         drop(a);
-        assert!(open().writable());
+        // Another test may be starting a program at this very moment: until it
+        // runs, the copy of this process still holds the lock.
+        let free = || open().writable();
+        assert!((0..50).any(|_| {
+            let free = free();
+            if !free {
+                std::thread::sleep(std::time::Duration::from_millis(20))
+            }
+            free
+        }));
     }
     #[test]
     fn backup_failure_keeps_primary_and_allows_retry() {
