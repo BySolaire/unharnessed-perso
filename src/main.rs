@@ -1833,11 +1833,15 @@ fn main() {
     // Opened by hand while its own update is being written: it opens by itself after.
     // The installer says so when it is the one that opens the app, at its very end.
     #[cfg(windows)]
-    if native::setup_running() && !std::env::args().any(|a| a == "--installed") {
+    let said = |word: &str| std::env::args().any(|a| a == word);
+    #[cfg(windows)]
+    if native::setup_running() && !said("--installed") {
         let _ = std::fs::write(std::env::temp_dir().join("uh-perso-reopen"), "");
         return;
     }
-    Application::new().with_assets(ui::Assets).run(|cx| {
+    #[cfg(windows)]
+    let forward = said("--installed") && !said("--behind");
+    Application::new().with_assets(ui::Assets).run(move |cx| {
         motion::preferences();
         let _ = cx.text_system().add_fonts(vec![
             include_bytes!("../assets/Regular.ttf").as_slice().into(),
@@ -2143,6 +2147,12 @@ fn main() {
         // A scripted check must not take the keyboard from the user.
         if !cfg!(debug_assertions) || std::env::var_os("UH_DEMO").is_none() {
             cx.activate(true);
+        }
+        // That does nothing on Windows. Not at once: the window answers right away,
+        // while the app is still busy here.
+        #[cfg(windows)]
+        if forward {
+            cx.spawn(async |_| native::come_forward()).detach();
         }
         setup::updates();
     });

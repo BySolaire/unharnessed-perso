@@ -506,10 +506,11 @@ fn install(work: &Path, status: &Status, reopen: bool) -> Result<(), String> {
     }
     let mut setup = sys::command(&file);
     setup.args(["/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATE=1"]);
-    setup.args(if reopen {
-        ["/SILENT", "/REOPEN=1"]
-    } else {
-        ["/VERYSILENT", "/REOPEN=0"]
+    // 1 opens the app in front, 2 behind what is being used meanwhile.
+    setup.args(match reopen {
+        true if native::hand_over() => ["/SILENT", "/REOPEN=1"],
+        true => ["/SILENT", "/REOPEN=2"],
+        false => ["/VERYSILENT", "/REOPEN=0"],
     });
     setup.stdin(Stdio::null()).stdout(Stdio::null());
     setup.spawn().map(drop).map_err(|e| e.to_string())

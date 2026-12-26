@@ -49,7 +49,7 @@ Name: "{autodesktop}\Unharnessed Perso"; Filename: "{app}\Unharnessed Perso.exe"
 
 [Run]
 Filename: "{app}\Unharnessed Perso.exe"; Parameters: "--installed"; Description: "Ouvrir Unharnessed Perso"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\Unharnessed Perso.exe"; Parameters: "--installed"; Flags: nowait skipifnotsilent; Check: Reopen
+Filename: "{app}\Unharnessed Perso.exe"; Parameters: "{code:Opening}"; Flags: nowait skipifnotsilent; Check: Reopen
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\engine"
@@ -67,7 +67,16 @@ end;
 
 function Reopen: Boolean;
 begin
-  Result := (ExpandConstant('{param:REOPEN|0}') = '1') or FileExists(Flag);
+  Result := (ExpandConstant('{param:REOPEN|0}') <> '0') or FileExists(Flag);
+end;
+
+{ L'app se rouvre devant, sauf si une autre était utilisée quand elle s'est fermée.
+  Rouverte à la main pendant l'installation, elle vient toujours devant. }
+function Opening(Param: String): String;
+begin
+  Result := '--installed';
+  if (ExpandConstant('{param:REOPEN|0}') = '2') and not FileExists(Flag) then
+    Result := Result + ' --behind';
 end;
 
 function Free(const Name: String): Boolean;
@@ -116,10 +125,12 @@ end;
 procedure DeinitializeSetup;
 var
   Code: Integer;
+  How: String;
 begin
   if (not Installed) and (ExpandConstant('{param:UPDATE|0}') = '1') and Reopen then
   begin
+    How := Opening('');
     DeleteFile(Flag);
-    Exec(ExpandConstant('{localappdata}\Programs\Unharnessed Perso\Unharnessed Perso.exe'), '--installed', '', SW_SHOWNORMAL, ewNoWait, Code);
+    Exec(ExpandConstant('{localappdata}\Programs\Unharnessed Perso\Unharnessed Perso.exe'), How, '', SW_SHOWNORMAL, ewNoWait, Code);
   end;
 end;

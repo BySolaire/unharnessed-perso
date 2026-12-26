@@ -2,6 +2,11 @@
 
 [Retour à la présentation](README.md) · [Installation](README.md#installation) · [Raccourcis](#raccourcis-et-saisie) · [Distribution](#distribution-macos)
 
+## 2.15.1 · Retour au premier plan sous Windows
+
+- Après une mise à jour sous Windows, l’app se rouvre devant les autres fenêtres. Avant, elle pouvait rester cachée derrière.
+- Si tu utilisais une autre app quand elle s’est fermée, par exemple parce qu’elle attendait la fin d’un tour, elle se rouvre derrière : elle ne recouvre pas ce que tu fais.
+
 ## 2.15.0 · Menu des fils
 
 Clic droit sur un fil, dans la barre latérale ou sur son onglet, ou **…** au survol. Sur un onglet, le menu commence par **Fermer l’onglet** et **Rouvrir l’onglet fermé**.

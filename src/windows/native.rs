@@ -13,7 +13,9 @@ use windows::{
         Graphics::Gdi::ScreenToClient,
         System::{
             Registry::{HKEY_CURRENT_USER, REG_SZ, RegSetKeyValueW},
-            Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
+            Threading::{
+                CreateMutexW, GetCurrentProcessId, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE,
+            },
             WinRT::{RO_INIT_MULTITHREADED, RoInitialize},
         },
         UI::{
@@ -23,8 +25,10 @@ use windows::{
             },
             Shell::SetCurrentProcessExplicitAppUserModelID,
             WindowsAndMessaging::{
-                FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO, FlashWindowEx, GetCursorPos,
-                GetSystemMetrics, SM_SHUTTINGDOWN,
+                ASFW_ANY, AllowSetForegroundWindow, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO,
+                FlashWindowEx, GetCursorPos, GetForegroundWindow, GetSystemMetrics,
+                GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, SM_SHUTTINGDOWN,
+                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
             },
         },
     },
@@ -64,6 +68,40 @@ pub fn setup_running() -> bool {
 /// Windows is shutting down or signing out: no time to install anything.
 pub fn closing_session() -> bool {
     unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) != 0 }
+}
+/// Before this app closes to open again: whether it is the one being used. Only that
+/// one can let the next come to the front, and only until something else is used.
+pub fn hand_over() -> bool {
+    let mut owner = 0;
+    // SAFETY: the identifier belongs to this function; the rest takes no pointer.
+    unsafe {
+        GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut owner));
+        let front = owner == GetCurrentProcessId();
+        if front {
+            let _ = AllowSetForegroundWindow(ASFW_ANY);
+        }
+        front
+    }
+}
+/// Opened by the installer: back in front, where the app was. When Windows does not
+/// agree, the window still goes above the others, but the keyboard stays where it is.
+pub fn come_forward() {
+    let window = HWND(WINDOW.load(Ordering::Relaxed) as _);
+    if window.is_invalid() {
+        return;
+    }
+    // SAFETY: a stale window handle only makes these calls fail.
+    unsafe {
+        let _ = SetForegroundWindow(window);
+        if GetForegroundWindow() == window {
+            return;
+        }
+        // Being above everything for an instant needs no permission.
+        for place in [HWND_TOPMOST, HWND_NOTOPMOST] {
+            let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            let _ = SetWindowPos(window, Some(place), 0, 0, 0, 0, keep);
+        }
+    }
 }
 /// Flash the taskbar button until the window comes back to the front.
 pub fn attention() {

@@ -38,7 +38,7 @@ cat > "$app/Contents/Info.plist" <<EOF
 <key>CFBundleExecutable</key><string>Unharnessed Perso</string>
 <key>CFBundleIdentifier</key><string>local.unharnessed.desktop.perso</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>38</string>
+<key>CFBundleVersion</key><string>39</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleDevelopmentRegion</key><string>fr</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
