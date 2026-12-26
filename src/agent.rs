@@ -883,7 +883,8 @@ mod tests {
             match next(&first) {
                 Event::History(r) => break r.unwrap(),
                 Event::Commands(v) => assert!(!v.is_empty()),
-                Event::Kernel(_) | Event::Usage(_) => {}
+                // Without an account, the options are sent again once they are known.
+                Event::Kernel(_) | Event::Usage(_) | Event::Config(_) => {}
                 _ => panic!("history"),
             }
         };

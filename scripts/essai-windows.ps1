@@ -102,6 +102,10 @@ Send $app '{RIGHT}'
 Capture '04-pret'
 Send $app '{ENTER}' 8
 Capture '05-premier-fil'
+$loaded = Get-Process unharnessed -Module -ErrorAction SilentlyContinue |
+  Where-Object ModuleName -eq 'vcruntime140.dll' | Select-Object -ExpandProperty FileName -Unique
+Write-Host "Bibliothèque Visual C++ du moteur : $($loaded -join ', ')"
+if (-not $loaded -or ($loaded -notlike "$home_\*")) { throw 'Le moteur ne prend pas la bibliothèque livrée avec l''app' }
 Test-Titlebar $app 'Fil' 60
 Send $app 'Bonjour{ENTER}' 3
 Capture '06-sans-compte'

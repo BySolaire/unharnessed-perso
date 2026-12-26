@@ -53,14 +53,24 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      # A new PC has no Visual C++ library. This machine does: put it aside.
+      # A PC can lack the Visual C++ library. This machine has it: put it aside.
       - name: First launch
         if: ${{ !cancelled() }}
         run: |
-          $own = Get-ChildItem $env:SystemRoot/System32/* -Include vcruntime140*.dll, msvcp140*.dll
-          $own | Rename-Item -NewName { "$($_.Name).away" }
-          try { ./scripts/essai-windows.ps1 }
-          finally { $own | ForEach-Object { Rename-Item "$($_.FullName).away" $_.Name } }
+          $own = (Get-ChildItem $env:SystemRoot/System32/* -Include vcruntime140*.dll, msvcp140*.dll).FullName
+          try {
+            foreach ($dll in $own) {
+              Write-Host "$dll ($((Get-Acl $dll).Owner))"
+              takeown /a /f $dll | Out-Null
+              icacls $dll /grant '*S-1-5-32-544:F' | Out-Null
+              Rename-Item $dll "$(Split-Path $dll -Leaf).away"
+            }
+            ./scripts/essai-windows.ps1
+          } finally {
+            foreach ($dll in $own) {
+              if (Test-Path "$dll.away") { Rename-Item "$dll.away" (Split-Path $dll -Leaf) }
+            }
+          }
       - name: Tests with the CLI
         if: ${{ !cancelled() }}
         run: |
