@@ -1,3 +1,4 @@
-Windows : après une mise à jour, l’app revient devant les autres fenêtres
+Windows : la fenêtre se déplace, s’agrandit et se ferme à la souris
+Windows : l’agent démarre aussi sur un PC sans la bibliothèque Visual C++
 Depuis la 2.15 : quotas restants, pull requests dans le fil, réponses suggérées, menu des fils
 Depuis la 2.15 : plus de Gemini par abonnement, interdit par Google hors de ses apps

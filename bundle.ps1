@@ -48,7 +48,24 @@ foreach ($line in Select-String -Path packaging\engine.txt -Pattern '^windows-x6
 }
 Remove-Item (Join-Path $app 'engine\uv\uvx.exe'), (Join-Path $app 'engine\uv\uvw.exe')
 Copy-Item assets\LICENSE-uv (Join-Path $app 'engine\uv\LICENSE')
-& (Join-Path $app 'engine\cli\unharnessed.exe') --version
+
+# Le CLI demande la bibliothèque Visual C++, absente d'un Windows neuf : sans elle, il
+# ne démarre pas. Elle va à côté de lui, comme Microsoft le prévoit.
+$cli = Join-Path $app 'engine\cli\unharnessed.exe'
+$vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+function Newest([string]$Path) {
+  $found = Get-Item "$vs\VC\$Path" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+  if (-not $found) { throw "Absent des outils C++ de Visual Studio : $Path" }
+  $found.FullName
+}
+$dumpbin = Newest 'Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe'
+$runtime = Newest 'Redist\MSVC\14.*\x64\Microsoft.VC*.CRT'
+foreach ($line in & $dumpbin /nologo /dependents $cli | Select-String '^\s+((vcruntime|msvcp|concrt)\w*\.dll)\s*$') {
+  $dll = $line.Matches[0].Groups[1].Value
+  Copy-Item (Join-Path $runtime $dll) (Split-Path $cli)
+  Write-Host "Livré avec le CLI : $dll"
+}
+& $cli --version
 if ($LASTEXITCODE -ne 0) { throw 'Le CLI embarqué ne démarre pas' }
 
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |

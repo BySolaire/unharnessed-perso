@@ -89,7 +89,8 @@ impl Desk {
             // The first click in a window reaches it before it becomes active.
             .capture_any_mouse_down(cx.listener(|s, _, w, _| {
                 s.enter(w.window_handle());
-            }));
+            }))
+            .children(chrome::edge(w));
         if let Some(from) = from {
             self.enter(from);
         }

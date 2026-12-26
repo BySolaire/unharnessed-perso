@@ -2,6 +2,12 @@
 
 [Retour à la présentation](README.md) · [Installation](README.md#installation) · [Raccourcis](#raccourcis-et-saisie) · [Distribution](#distribution-macos)
 
+## 2.15.2 · Fenêtre et moteur sous Windows
+
+- **Fenêtre** : la barre de titre répond à la souris. Déplacer la fenêtre, double-cliquer pour l’agrandir, la réduire, la fermer et l’étirer par le bord du haut ne marchaient pas.
+- **Moteur** : la bibliothèque Visual C++ dont il a besoin est livrée avec l’app. Sur un PC qui ne l’avait pas, l’agent ne démarrait pas et l’app affichait « Python n’a pas pu être préparé ».
+- **Limite connue** : si ton nom d’utilisateur Windows contient un accent, l’agent ne peut ni ouvrir d’images ni suivre un objectif. Le reste fonctionne.
+
 ## 2.15.1 · Retour au premier plan sous Windows
 
 - Après une mise à jour sous Windows, l’app se rouvre devant les autres fenêtres. Avant, elle pouvait rester cachée derrière.

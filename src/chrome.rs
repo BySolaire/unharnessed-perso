@@ -24,13 +24,29 @@ pub fn drag_area() -> Div {
             }
         })
 }
-/// Windows moves, enlarges and snaps the window itself.
+/// Windows moves, enlarges and snaps the window itself, but only with a press that
+/// nothing in the page took. The page takes the focus wherever it is pressed: each
+/// area left to Windows has to hide it.
 #[cfg(windows)]
 pub fn drag_area() -> Div {
     div()
         .h_full()
         .flex_1()
+        .occlude()
         .window_control_area(WindowControlArea::Drag)
+}
+/// The top edge resizes the window. The other three are outside of the page, and
+/// macOS has its own.
+pub fn edge(w: &Window) -> Option<Div> {
+    (sys::WINDOWS && !w.is_maximized()).then(|| {
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w_full()
+            .h(px(4.))
+            .occlude()
+    })
 }
 /// Room taken by the buttons below.
 pub const CONTROLS: f32 = if sys::WINDOWS { 3. * 46. } else { 0. };
@@ -68,6 +84,7 @@ pub fn controls(w: &Window) -> Option<Div> {
                     rgba(0xffffff17)
                 })
             })
+            .occlude()
             .window_control_area(area)
             .child(mark)
     });

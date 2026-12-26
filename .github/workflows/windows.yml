@@ -53,14 +53,22 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
+      # A new PC has no Visual C++ library. This machine does: put it aside.
       - name: First launch
         if: ${{ !cancelled() }}
-        run: ./scripts/essai-windows.ps1
+        run: |
+          $own = Get-ChildItem $env:SystemRoot/System32/* -Include vcruntime140*.dll, msvcp140*.dll
+          $own | Rename-Item -NewName { "$($_.Name).away" }
+          try { ./scripts/essai-windows.ps1 }
+          finally { $own | ForEach-Object { Rename-Item "$($_.FullName).away" $_.Name } }
       - name: Tests with the CLI
         if: ${{ !cancelled() }}
         run: |
           New-Item -ItemType Directory -Force target/cli | Out-Null
-          tar -xf (Get-ChildItem target/engine -Filter *unharnessed*).FullName -C target/cli --strip-components 1
+          # The cache can hold the engine of a former version too.
+          $engine = (Select-String packaging/engine.txt -Pattern '^windows-x64 cli (\S+)').Matches[0].Groups[1].Value
+          tar -xf (Get-ChildItem target/engine -Filter "$engine*").FullName -C target/cli --strip-components 1
+          if ($LASTEXITCODE -ne 0) { throw 'CLI introuvable' }
           $env:UNHARNESSED_BIN = (Resolve-Path target/cli/unharnessed.exe).Path
           cargo test --locked --target x86_64-pc-windows-msvc -- --ignored --test-threads 1 handshake replay settings_can
       # Builds an older version with a test key: the files above stay as they are.

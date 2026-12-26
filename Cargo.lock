@@ -437,7 +437,7 @@ dependencies = [
 
 [[package]]
 name = "atelier-perso"
-version = "2.15.1"
+version = "2.15.2"
 dependencies = [
  "alacritty_terminal",
  "base64 0.22.1",

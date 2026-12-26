@@ -1,6 +1,6 @@
 # Unharnessed Perso
 
-Application native (Rust et GPUI) pour macOS et Windows, au service de l’agent [Unharnessed](https://github.com/unharnessed-agent/Unharnessed) : conversations, fichiers, terminal, revue Git et pull requests au même endroit. Version 2.15.1 (build 39).
+Application native (Rust et GPUI) pour macOS et Windows, au service de l’agent [Unharnessed](https://github.com/unharnessed-agent/Unharnessed) : conversations, fichiers, terminal, revue Git et pull requests au même endroit. Version 2.15.2 (build 40).
 
 **Projet personnel et non officiel**, sans affiliation avec Unharnessed. Préversion de test, open source sous [licence MIT](LICENSE), comme le projet d’origine.
 
@@ -104,15 +104,15 @@ cargo fmt --check
 cargo check --locked
 cargo test --locked
 bash bundle.sh
-(cd dist/2.15.1 && shasum -a 256 -c *.sha256)
-open "dist/2.15.1/Unharnessed Perso.app"
+(cd dist/2.15.2 && shasum -a 256 -c *.sha256)
+open "dist/2.15.2/Unharnessed Perso.app"
 ```
 
-Si une version précédente est encore ouverte, quitte-la normalement avant de lancer la 2.15.1. Les deux utilisent le même espace Perso, protégé par un verrou.
+Si une version précédente est encore ouverte, quitte-la normalement avant de lancer la 2.15.2. Les deux utilisent le même espace Perso, protégé par un verrou.
 
-L’app, le ZIP et le DMG sont produits dans `dist/2.15.1/`. Signature ad hoc uniquement, sans notarisation. Une version compilée ainsi se met à jour comme les autres ; la version de dev, jamais. `scripts/publier.sh` signe et publie les fichiers que GitHub a fabriqués et essayés.
+L’app, le ZIP et le DMG sont produits dans `dist/2.15.2/`. Signature ad hoc uniquement, sans notarisation. Une version compilée ainsi se met à jour comme les autres ; la version de dev, jamais. `scripts/publier.sh` signe et publie les fichiers que GitHub a fabriqués et essayés.
 
-Validation du build 39 : tests locaux, puis installation, premier lancement et mise à jour sur un Mac et un PC neufs (`.github/workflows`). Le build 35 a aussi passé un essai réel avec deux rôles Unharnessed (Claude et GPT) : modèle imposé, reprise de session et réglages par défaut inchangés. Il n’est jamais lancé par défaut : `cargo test live -- --ignored --nocapture`.
+Validation du build 40 : tests locaux, puis installation, premier lancement et mise à jour sur un Mac et un PC neufs (`.github/workflows`). Le build 35 a aussi passé un essai réel avec deux rôles Unharnessed (Claude et GPT) : modèle imposé, reprise de session et réglages par défaut inchangés. Il n’est jamais lancé par défaut : `cargo test live -- --ignored --nocapture`.
 
 ## Développer depuis l’app
 

@@ -4,6 +4,17 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public struct Cadre { public int Gauche, Haut, Droite, Bas; }
+public static class Souris {
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Cadre frame);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint action, int x, int y, uint data, UIntPtr extra);
+}
+'@
 if (Test-Path essai) { Remove-Item essai -Recurse -Force }
 New-Item -ItemType Directory essai | Out-Null
 foreach ($name in 'uv', 'unharnessed') {
@@ -34,6 +45,45 @@ function Send($App, [string]$Keys, [int]$Wait = 2) {
   Start-Sleep -Seconds $Wait
   Assert-Open $App
 }
+function Frame($App) {
+  $App.Refresh()
+  $frame = New-Object Cadre
+  [void][Souris]::GetWindowRect($App.MainWindowHandle, [ref]$frame)
+  $frame
+}
+# Comme une main : la souris arrive, appuie, avance peu à peu, puis relâche.
+function Drag([int]$X, [int]$Y, [int]$Dx = 0, [int]$Dy = 0) {
+  foreach ($near in 2, 0) { [void][Souris]::SetCursorPos($X + $near, $Y); Start-Sleep -Milliseconds 150 }
+  [Souris]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 150
+  if ($Dx -or $Dy) {
+    foreach ($i in 1..10) { [void][Souris]::SetCursorPos($X + $Dx * $i / 10, $Y + $Dy * $i / 10); Start-Sleep -Milliseconds 40 }
+  }
+  [Souris]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 800
+}
+# La barre de titre à la souris : déplacer, étirer par le haut, agrandir et revenir.
+# Autour de la page, Windows compte 8 pixels de bord invisible.
+function Test-Titlebar($App, [string]$Page, [int]$Shift) {
+  $a = Frame $App
+  $x = [int](($a.Gauche + $a.Droite) / 2)
+  Drag $x ($a.Haut + 24) $Shift 20
+  $b = Frame $App
+  if ([math]::Abs($b.Gauche - $a.Gauche - $Shift) -gt 6 -or [math]::Abs($b.Haut - $a.Haut - 20) -gt 6) {
+    Capture "souris-$Page"; throw "$Page : la fenêtre ne se déplace pas ($($a.Gauche),$($a.Haut) puis $($b.Gauche),$($b.Haut))"
+  }
+  Drag ($x + $Shift) ($b.Haut + 2) 0 -20
+  $c = Frame $App
+  if ([math]::Abs($b.Haut - $c.Haut - 20) -gt 6 -or $c.Bas -ne $b.Bas) {
+    Capture "souris-$Page"; throw "$Page : le bord du haut n'étire pas la fenêtre"
+  }
+  Drag ($c.Droite - 8 - 69) ($c.Haut + 24)
+  if (-not [Souris]::IsZoomed($App.MainWindowHandle)) { Capture "souris-$Page"; throw "$Page : Agrandir ne répond pas" }
+  $d = Frame $App
+  Drag ($d.Droite - 8 - 69) ($d.Haut + 8 + 24)
+  if ([Souris]::IsZoomed($App.MainWindowHandle)) { Capture "souris-$Page"; throw "$Page : la fenêtre ne reprend pas sa taille" }
+  Write-Host "$Page : fenêtre déplacée, étirée, agrandie et rendue à la souris"
+}
 
 $setup = Get-ChildItem dist -Recurse -Filter *-setup.exe | Select-Object -First 1
 $done = Start-Process $setup.FullName '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
@@ -43,6 +93,7 @@ $start = Get-Date
 Start-Sleep -Seconds 6
 Assert-Open $app
 Capture '01-bienvenue'
+Test-Titlebar $app 'Accueil' -60
 Send $app '{RIGHT}' 3
 Capture '02-compte'
 Send $app '{RIGHT}'
@@ -51,6 +102,7 @@ Send $app '{RIGHT}'
 Capture '04-pret'
 Send $app '{ENTER}' 8
 Capture '05-premier-fil'
+Test-Titlebar $app 'Fil' 60
 Send $app 'Bonjour{ENTER}' 3
 Capture '06-sans-compte'
 Send $app '{ENTER}'
@@ -72,10 +124,13 @@ Start-Sleep -Seconds 5
 Capture '10-python-pret'
 & $python -c 'import rlm, numpy, pandas; print("moteur Python utilisable")'
 if ($LASTEXITCODE -ne 0) { throw 'Le Python préparé ne fonctionne pas' }
+& $python scripts\essai-kernel.py (Join-Path $home_ 'engine\cli\unharnessed.exe')
+if ($LASTEXITCODE -ne 0) { throw 'Le kernel ne fait pas tourner de cellule' }
 $written = Get-ChildItem $home_ -Recurse -Directory -Filter __pycache__
 if ($written) { throw "Python a écrit dans l'app : $($written[0].FullName)" }
-[void]$app.CloseMainWindow()
-if (-not $app.WaitForExit(20000)) { Capture '11-fermeture'; throw 'L''app ne se ferme pas' }
+$last = Frame $app
+Drag ($last.Droite - 8 - 23) ($last.Haut + 24)
+if (-not $app.WaitForExit(20000)) { Capture '11-fermeture'; throw 'La croix ne ferme pas l''app' }
 
 # Le désinstallateur rend la main avant d'avoir fini.
 $gone = Start-Process (Join-Path $home_ 'unins000.exe') '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
