@@ -5,6 +5,8 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 if ($env:CI -ne 'true') { throw 'Réservé à une machine de test.' }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+# La souris loin des boutons de la fenêtre : leur bulle d'aide passerait pour elle.
+[System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 512, 400
 $root = (Get-Location).Path
 $new = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([\d.]+)"$' | Select-Object -First 1).Matches[0].Groups[1].Value
 $old = '0.9.0'

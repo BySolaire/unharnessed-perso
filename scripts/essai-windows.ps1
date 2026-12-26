@@ -45,10 +45,11 @@ function Send($App, [string]$Keys, [int]$Wait = 2) {
   Start-Sleep -Seconds $Wait
   Assert-Open $App
 }
-function Frame($App) {
-  $App.Refresh()
+# La fenêtre est retenue une fois pour toutes : sous la souris, la bulle d'aide d'un
+# bouton passerait pour elle.
+function Frame {
   $frame = New-Object Cadre
-  [void][Souris]::GetWindowRect($App.MainWindowHandle, [ref]$frame)
+  [void][Souris]::GetWindowRect($window, [ref]$frame)
   $frame
 }
 # Comme une main : la souris arrive, appuie, avance peu à peu, puis relâche.
@@ -64,24 +65,24 @@ function Drag([int]$X, [int]$Y, [int]$Dx = 0, [int]$Dy = 0) {
 }
 # La barre de titre à la souris : déplacer, étirer par le haut, agrandir et revenir.
 # Autour de la page, Windows compte 8 pixels de bord invisible.
-function Test-Titlebar($App, [string]$Page, [int]$Shift) {
-  $a = Frame $App
+function Test-Titlebar([string]$Page, [int]$Shift) {
+  $a = Frame
   $x = [int](($a.Gauche + $a.Droite) / 2)
   Drag $x ($a.Haut + 24) $Shift 20
-  $b = Frame $App
+  $b = Frame
   if ([math]::Abs($b.Gauche - $a.Gauche - $Shift) -gt 6 -or [math]::Abs($b.Haut - $a.Haut - 20) -gt 6) {
     Capture "souris-$Page"; throw "$Page : la fenêtre ne se déplace pas ($($a.Gauche),$($a.Haut) puis $($b.Gauche),$($b.Haut))"
   }
   Drag ($x + $Shift) ($b.Haut + 2) 0 -20
-  $c = Frame $App
+  $c = Frame
   if ([math]::Abs($b.Haut - $c.Haut - 20) -gt 6 -or $c.Bas -ne $b.Bas) {
     Capture "souris-$Page"; throw "$Page : le bord du haut n'étire pas la fenêtre"
   }
   Drag ($c.Droite - 8 - 69) ($c.Haut + 24)
-  if (-not [Souris]::IsZoomed($App.MainWindowHandle)) { Capture "souris-$Page"; throw "$Page : Agrandir ne répond pas" }
-  $d = Frame $App
+  if (-not [Souris]::IsZoomed($window)) { Capture "souris-$Page"; throw "$Page : Agrandir ne répond pas" }
+  $d = Frame
   Drag ($d.Droite - 8 - 69) ($d.Haut + 8 + 24)
-  if ([Souris]::IsZoomed($App.MainWindowHandle)) { Capture "souris-$Page"; throw "$Page : la fenêtre ne reprend pas sa taille" }
+  if ([Souris]::IsZoomed($window)) { Capture "souris-$Page"; throw "$Page : la fenêtre ne reprend pas sa taille" }
   Write-Host "$Page : fenêtre déplacée, étirée, agrandie et rendue à la souris"
 }
 
@@ -92,8 +93,9 @@ $app = Start-Process (Join-Path $home_ 'Unharnessed Perso.exe') -PassThru
 $start = Get-Date
 Start-Sleep -Seconds 6
 Assert-Open $app
+$window = $app.MainWindowHandle
 Capture '01-bienvenue'
-Test-Titlebar $app 'Accueil' -60
+Test-Titlebar 'Accueil' -60
 Send $app '{RIGHT}' 3
 Capture '02-compte'
 Send $app '{RIGHT}'
@@ -106,7 +108,7 @@ $loaded = Get-Process unharnessed -Module -ErrorAction SilentlyContinue |
   Where-Object ModuleName -eq 'vcruntime140.dll' | Select-Object -ExpandProperty FileName -Unique
 Write-Host "Bibliothèque Visual C++ du moteur : $($loaded -join ', ')"
 if (-not $loaded -or ($loaded -notlike "$home_\*")) { throw 'Le moteur ne prend pas la bibliothèque livrée avec l''app' }
-Test-Titlebar $app 'Fil' 60
+Test-Titlebar 'Fil' 60
 Send $app 'Bonjour{ENTER}' 3
 Capture '06-sans-compte'
 Send $app '{ENTER}'
@@ -132,7 +134,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Le Python préparé ne fonctionne pas' }
 if ($LASTEXITCODE -ne 0) { throw 'Le kernel ne fait pas tourner de cellule' }
 $written = Get-ChildItem $home_ -Recurse -Directory -Filter __pycache__
 if ($written) { throw "Python a écrit dans l'app : $($written[0].FullName)" }
-$last = Frame $app
+$last = Frame
 Drag ($last.Droite - 8 - 23) ($last.Haut + 24)
 if (-not $app.WaitForExit(20000)) { Capture '11-fermeture'; throw 'La croix ne ferme pas l''app' }
 
