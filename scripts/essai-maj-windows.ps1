@@ -36,6 +36,12 @@ Add-Type -Namespace Essai -Name Ecran -MemberDefinition @'
 [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot spot);
 [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint kind);
 [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Area area);
+[DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr key, IntPtr detail);
+// Une fenêtre reçoit Entrée sans passer devant.
+public static void Enter(IntPtr window) {
+  PostMessage(window, 0x100, (IntPtr)13, (IntPtr)0x1C0001);
+  PostMessage(window, 0x101, (IntPtr)13, (IntPtr)unchecked((int)0xC01C0001));
+}
 // Sur neuf points de la fenêtre, combien la montrent vraiment.
 public static int Seen(IntPtr window) {
   Area a; GetWindowRect(window, out a);
@@ -68,7 +74,7 @@ function Until([int]$Seconds, [scriptblock]$Test) {
 function Shown { (Get-Item $exe).VersionInfo.ProductVersion }
 function Running { Get-Process 'Unharnessed Perso' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } }
 function Setup { Get-Process | Where-Object { $_.Name -like '*-setup*' } }
-function Begin {
+function Restart {
   Running | Stop-Process -Force
   Start-Sleep -Seconds 2
   if (Test-Path $state) { Remove-Item $state -Recurse -Force }
@@ -91,32 +97,41 @@ function Send([string]$Keys, [int]$Wait = 1) {
   Start-Sleep -Seconds $Wait
 }
 
-# L'app s'est-elle rouverte devant la fenêtre plein écran, ou derrière ? Rend vrai si
-# elle a aussi le clavier.
-function Place([string]$When, [string]$Name, [bool]$Front) {
+# Où l'app s'est rouverte : visible ou cachée par la fenêtre plein écran, et avec le
+# clavier ou non. L'une ne dit rien de l'autre.
+function Place([string]$When, [string]$Name, [bool]$Seen, [bool]$Keyboard) {
+  if (-not (Until 90 { Test-Path "$state\updates\started-$new" })) { Fail "$When : la nouvelle version ne se rouvre pas" }
   Start-Sleep -Seconds 4
   Capture $Name
+  if ((Shown) -ne $new) { Fail "$When : ancienne version" }
   $window = (Running).MainWindowHandle
-  $seen = [Essai.Ecran]::Seen($window)
-  $typing = [Essai.Ecran]::GetForegroundWindow() -eq $window
-  Write-Host "$When : visible sur $seen points sur 9, clavier $typing"
-  if ($seen -ne $(if ($Front) { 9 } else { 0 })) { Fail "$When : fenêtre à la mauvaise place" }
-  $typing
+  $front = [Essai.Ecran]::GetForegroundWindow()
+  $points = [Essai.Ecran]::Seen($window)
+  $user = Get-Process | Where-Object { $_.MainWindowHandle -eq $front } | Select-Object -First 1
+  Write-Host "$When : visible sur $points points sur 9, clavier à $($user.ProcessName)"
+  if ($points -ne $(if ($Seen) { 9 } else { 0 })) { Fail "$When : fenêtre à la mauvaise place" }
+  if (($front -eq $window) -ne $Keyboard) { Fail "$When : clavier au mauvais endroit" }
+  Write-Host "OK : $When"
 }
-# Quelqu'un se sert d'une autre app quand l'installateur rouvre celle-ci.
-function Elsewhere([string]$Reopen) {
-  Running | Stop-Process -Force
-  Start-Sleep -Seconds 2
+# Une ancienne version prête à se mettre à jour, la commande déjà choisie.
+function Choose {
+  Restart
+  if (-not (Until 60 { Ready })) { Fail 'mise à jour non préparée' }
+  Start-Sleep -Seconds 3
+  Send '^k'
+  Send 'vers la'
+}
+# Quelqu'un écrit dans l'autre fenêtre.
+function Elsewhere {
   if (-not (New-Object -ComObject WScript.Shell).AppActivate($other.Id)) { Fail 'la fenêtre plein écran a disparu' }
   Start-Sleep -Milliseconds 300
   [System.Windows.Forms.SendKeys]::SendWait('a')
-  Start-Process $fresh '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/UPDATE=1', "/REOPEN=$Reopen"
-  if (-not (Until 90 { (Running).MainWindowHandle -gt 0 -and -not (Setup) })) { Fail 'l''app ne se rouvre pas' }
+  Start-Sleep -Milliseconds 300
 }
 
 foreach ($kind in 'fausse-cle', 'falsifie') {
   python scripts/essai-maj.py $feed $new $fresh windows-x64 $kind
-  Begin
+  Restart
   Start-Sleep -Seconds 14
   if (Ready) { Fail "$kind acceptée" }
   Leave
@@ -125,7 +140,7 @@ foreach ($kind in 'fausse-cle', 'falsifie') {
   Write-Host "OK : $kind refusée"
 }
 python scripts/essai-maj.py $feed $new $fresh windows-x64 bon
-Begin
+Restart
 if (-not (Until 60 { Ready })) { Fail 'mise à jour non préparée' }
 Start-Sleep -Seconds 3
 Capture 'maj-1-bouton'
@@ -137,31 +152,33 @@ Write-Host 'OK : installée à la fermeture'
 
 $other = Start-Process notepad -WindowStyle Maximized -PassThru
 Start-Sleep -Seconds 3
-Begin
-if (-not (Until 60 { Ready })) { Fail 'mise à jour non préparée' }
+
+# La mise à jour part toute seule, à la fin d'un tour, pendant qu'on est ailleurs.
+Choose
+Elsewhere
+[Essai.Ecran]::Enter((Running).MainWindowHandle)
 Start-Sleep -Seconds 3
-Send '^k'
-Send 'vers la'
+Capture 'maj-2-ailleurs'
+Place 'Autre app utilisée avant la fermeture' 'maj-3-derriere' $false $false
+
+Choose
 $start = Get-Date
 Send '{ENTER}' 0
 Start-Sleep -Seconds 3
-Capture 'maj-2-pendant'
-if (-not (Until 90 { Test-Path "$state\updates\started-$new" })) { Fail 'la nouvelle version ne se rouvre pas' }
-Write-Host "OK : bouton, rouverte en $([int]((Get-Date) - $start).TotalSeconds) s"
-if (-not (Place 'Après le bouton' 'maj-3-rouverte' $true)) { Fail 'devant, mais sans le clavier' }
-if ((Shown) -ne $new) { Fail 'la nouvelle version n''est pas installée' }
-Write-Host 'OK : devant les autres fenêtres, prête à écrire'
+Capture 'maj-4-pendant'
+Place 'Bouton' 'maj-5-devant' $true $true
+Write-Host "Rouverte en $([int]((Get-Item "$state\updates\started-$new").LastWriteTime - $start).TotalSeconds) s"
 
-# La 2.15.0 et les précédentes ne cèdent pas leur place : Windows peut refuser le clavier.
-Elsewhere 1
-[void](Place 'Sans l''accord de Windows' 'maj-4-devant' $true)
-Write-Host 'OK : devant, même sans l''accord de Windows'
-Elsewhere 2
-if (Place 'Une autre app utilisée avant la fermeture' 'maj-5-derriere' $false) { Fail 'le clavier a été pris' }
-Write-Host 'OK : ne recouvre pas ce qui est utilisé'
+# Windows refuse alors le clavier à l'app, qui se montre quand même.
+Choose
+Send '{ENTER}' 0
+if (-not (Until 10 { Setup })) { Fail 'l''installation ne commence pas' }
+Start-Sleep -Seconds 1
+Elsewhere
+Place 'Autre app utilisée pendant l''installation' 'maj-6-sans-clavier' $true $false
 
 # Quelqu'un rouvre l'app pendant qu'elle s'installe à la fermeture.
-Begin
+Restart
 if (-not (Until 60 { Ready })) { Fail 'mise à jour non préparée' }
 Start-Sleep -Seconds 3
 Leave
